@@ -49,7 +49,10 @@ function setup(results: unknown[][], mediaEnvironment = 'test') {
   const queue = [...results];
   const calls: { text: string; values: unknown[] }[] = [];
   const sql = jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ text: strings.join('?'), values });
+    const text = strings.join('?');
+    calls.push({ text, values });
+    if (text.includes('FOR KEY SHARE OF a') || text.includes('travel-journal:'))
+      return Promise.resolve([]);
     return Promise.resolve(queue.shift() ?? []);
   });
   const begin = jest.fn((callback: (sql: unknown) => unknown) =>
@@ -128,6 +131,8 @@ describe('Media publication contract', () => {
     };
     const { publication, calls, begin } = setup([
       [session],
+      [{ country: 'Thailand' }],
+      [{ found: 1 }],
       [upload, second],
       [{ id: postId }],
     ]);
@@ -204,7 +209,10 @@ describe('Media publication contract', () => {
     await expect(
       publication.publish(sessionId, postId, { uploadIds: [uploadId] }),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(3);
+    expect(
+      calls.every(({ text }) => text.trimStart().startsWith('SELECT')),
+    ).toBe(true);
   });
 
   it('recovers a previously uploaded file using its reserved public ID', async () => {

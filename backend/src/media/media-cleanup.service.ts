@@ -17,6 +17,14 @@ type CleanupJob = {
   next_attempt_at: string;
 };
 
+export type PostMediaResource = {
+  cloud_name: string | null;
+  public_id: string;
+  resource_type: MediaDeletion['resource_type'];
+  media_url: string;
+  author_user_id: string | null;
+};
+
 @Injectable()
 export class MediaCleanupService {
   private working = false;
@@ -45,16 +53,7 @@ export class MediaCleanupService {
     `;
   }
 
-  async queueResource(
-    tx: Sql,
-    resource: {
-      cloud_name: string | null;
-      public_id: string;
-      resource_type: MediaDeletion['resource_type'];
-      media_url: string;
-      author_user_id: string | null;
-    },
-  ) {
+  resourceDeletionDestination(resource: PostMediaResource) {
     const environment = this.environment.current();
     const authorUserId = resource.author_user_id;
     const storedCloud =
@@ -69,16 +68,26 @@ export class MediaCleanupService {
     const ownedEnvironment = resource.public_id.startsWith(prefix);
     const legacyProduction =
       !authorUserId && !namespaced && environment === 'production';
-    if (
-      !storedCloud ||
-      (!authorUserId &&
-        storedCloud !== this.cloud.getClientConfig().cloudName) ||
-      (!ownedEnvironment && !legacyProduction)
-    ) {
+    if (!storedCloud || (!ownedEnvironment && !legacyProduction)) return null;
+    if (!authorUserId) {
+      try {
+        if (storedCloud !== this.cloud.getClientConfig().cloudName) return null;
+      } catch (error) {
+        if (error instanceof BadRequestException) return null;
+        throw error;
+      }
+    }
+    return { environment, storedCloud, authorUserId };
+  }
+
+  async queueResource(tx: Sql, resource: PostMediaResource) {
+    const destination = this.resourceDeletionDestination(resource);
+    if (!destination) {
       throw new ConflictException(
         'Media belongs to another Cloudinary account or environment; deletion is blocked',
       );
     }
+    const { environment, storedCloud, authorUserId } = destination;
     await tx`
       INSERT INTO media_deletions (environment, cloud_name, public_id, resource_type, retain_until, author_user_id)
       VALUES (${environment}, ${storedCloud}, ${resource.public_id}, ${resource.resource_type},
@@ -126,8 +135,12 @@ export class MediaCleanupService {
       await sql.begin(async (transaction) => {
         const tx = transaction as unknown as Sql;
         const expired = await tx<{ id: string }[]>`
-          UPDATE media_sessions SET state = 'CANCELLED' WHERE state = 'OPEN' AND expires_at <= now()
-            AND environment = ${environment} RETURNING id
+          WITH expired AS (
+            SELECT id FROM media_sessions WHERE state = 'OPEN' AND expires_at <= now()
+              AND environment = ${environment} FOR UPDATE SKIP LOCKED
+          )
+          UPDATE media_sessions SET state = 'CANCELLED' WHERE id IN (SELECT id FROM expired)
+          RETURNING id
         `;
         for (const session of expired) await this.queueUnused(tx, session.id);
       });

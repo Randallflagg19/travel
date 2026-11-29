@@ -9,8 +9,13 @@ function setup(results: unknown[][]) {
   const queue = [...results];
   const calls: { text: string; values: unknown[] }[] = [];
   const sql = jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ text: strings.join('?'), values });
+    const text = strings.join('?');
+    calls.push({ text, values });
+    if (text.includes('travel-journal:')) return Promise.resolve([]);
     return Promise.resolve(queue.shift() ?? []);
+  });
+  Object.assign(sql, {
+    begin: (operation: (tx: typeof sql) => unknown) => operation(sql),
   });
   const db = { client: sql } as unknown as DbService;
   const cloud = {
@@ -69,7 +74,7 @@ describe('Existing media import', () => {
   });
 
   it('preserves folder location, shooting time, GPS and dimensions when importing', async () => {
-    const { importer, calls } = setup([[], [{ id: 'new-post' }]]);
+    const { importer, calls } = setup([[], [], [{ id: 'new-post' }]]);
     await expect(
       importer.importPrefix({ prefix: 'tapir/', userId: 'author' }),
     ).resolves.toMatchObject({ inserted: 1, errors: [] });
@@ -92,6 +97,16 @@ describe('Existing media import', () => {
     ]);
     expect(insertion.text).toContain(
       'ON CONFLICT (cloudinary_public_id) WHERE cloudinary_public_id IS NOT NULL DO NOTHING',
+    );
+  });
+
+  it('skips media queued for deletion while Cloudinary metadata was being read', async () => {
+    const { importer, calls } = setup([[], [{ reserved: 1 }]]);
+    await expect(
+      importer.importPrefix({ prefix: 'tapir/', userId: 'author' }),
+    ).resolves.toMatchObject({ inserted: 0, errors: [] });
+    expect(calls.some(({ text }) => text.includes('INSERT INTO posts'))).toBe(
+      false,
     );
   });
 

@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { countryByName, journalCountryKey } from '../places/country-catalog';
 
 export type MediaAlbum = {
   id: string;
@@ -6,25 +6,6 @@ export type MediaAlbum = {
   country: string;
   cities: string[];
 };
-
-const countryCodes = new Map<string, string>();
-const regionNames = ['en', 'ru'].map(
-  (locale) =>
-    new Intl.DisplayNames(locale, { type: 'region', fallback: 'none' }),
-);
-const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-for (const first of alphabet) {
-  for (const second of alphabet) {
-    const code = first + second;
-    for (const display of regionNames) {
-      const name = display.of(code);
-      if (name) {
-        countryCodes.set(name.toLowerCase(), code);
-        countryCodes.set(code.toLowerCase(), code);
-      }
-    }
-  }
-}
 
 export function albumFolderParts(
   username: string,
@@ -51,12 +32,7 @@ export function albumFolderParts(
 }
 
 export function mediaCountryFolder(country: string) {
-  const countryName = country.trim().toLowerCase();
-  // Imported countries may use a custom label. Keep their paths stable and safe.
-  return (
-    countryCodes.get(countryName) ??
-    `country-${createHash('sha256').update(countryName).digest('hex').slice(0, 16)}`
-  );
+  return journalCountryKey(country);
 }
 
 export function mediaOwnerFolder(
@@ -80,6 +56,5 @@ function folderSegment(value: string, fallback: string) {
 }
 
 export function albumCountryLabel(country: string) {
-  const code = countryCodes.get(country.trim().toLowerCase());
-  return code ? (regionNames[1].of(code) ?? country) : country;
+  return countryByName(country)?.label ?? country;
 }

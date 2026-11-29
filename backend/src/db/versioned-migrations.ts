@@ -1,12 +1,19 @@
 import type { Sql } from 'postgres';
 import { runMigrations } from './migrations';
 import { migrateMedia } from './media-migration';
+import { migrateMediaFolderCleanup } from './media-folder-migration';
 import {
   migrateAuthorCloudinaryConnections,
   migrateAuthorCloudinarySessionBindings,
 } from './author-cloudinary-migration';
 import { migrateAuthorMedia } from './author-media-migration';
 import { migrateAlbums } from './albums-migration';
+import {
+  migrateJournalCities,
+  migrateJournalCountries,
+  migrateJournalCountryKeys,
+  migrateJournalCountryNames,
+} from './journal-countries-migration';
 import {
   migrateAlbumFolderPaths,
   migrateAlbumMedia,
@@ -65,6 +72,26 @@ export async function runVersionedMigrations(sql: Sql) {
     if (!versions.some((row) => row.version === '009_media_session_country')) {
       await migrateMediaSessionCountry(tx);
       await tx`INSERT INTO schema_migrations (version) VALUES ('009_media_session_country')`;
+    }
+    if (!versions.some((row) => row.version === '010_journal_countries')) {
+      await migrateJournalCountries(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('010_journal_countries')`;
+    }
+    if (!versions.some((row) => row.version === '011_journal_country_names')) {
+      await migrateJournalCountryNames(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('011_journal_country_names')`;
+    }
+    if (!versions.some((row) => row.version === '012_media_folder_cleanup')) {
+      await migrateMediaFolderCleanup(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('012_media_folder_cleanup')`;
+    }
+    if (!versions.some((row) => row.version === '013_journal_cities')) {
+      await migrateJournalCities(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('013_journal_cities')`;
+    }
+    if (!versions.some((row) => row.version === '014_journal_country_keys')) {
+      await migrateJournalCountryKeys(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('014_journal_country_keys')`;
     }
   });
 }

@@ -7,12 +7,54 @@ import { CloudinaryService } from './cloudinary.service';
 jest.mock('cloudinary', () => ({
   v2: {
     config: jest.fn(),
-    api: { resource: jest.fn() },
+    api: {
+      resource: jest.fn(),
+      sub_folders: jest.fn(),
+      delete_folder: jest.fn(),
+    },
     uploader: { destroy: jest.fn() },
   },
 }));
 
 beforeEach(() => jest.clearAllMocks());
+
+it('uses empty-folder deletion and preserves folders with children or assets', async () => {
+  const service = new CloudinaryService(new ConfigService({}));
+  const credentials = {
+    cloudName: 'author-cloud',
+    apiKey: 'key',
+    apiSecret: 'secret',
+  };
+  const folder = 'travel/author/JP';
+  jest
+    .mocked(cloudinary.api.sub_folders)
+    .mockResolvedValueOnce({ folders: [{ path: `${folder}/Album` }] });
+  await expect(
+    service.deleteEmptyFolder(folder, credentials),
+  ).resolves.toBeUndefined();
+  expect(cloudinary.api.delete_folder).not.toHaveBeenCalled();
+
+  jest.mocked(cloudinary.api.sub_folders).mockResolvedValue({ folders: [] });
+  jest
+    .mocked(cloudinary.api.delete_folder)
+    .mockRejectedValueOnce({ http_code: 400, message: 'Folder is not empty' });
+  await expect(
+    service.deleteEmptyFolder(folder, credentials),
+  ).resolves.toBeUndefined();
+  expect(cloudinary.api.delete_folder).toHaveBeenCalledWith(folder, {
+    cloud_name: 'author-cloud',
+    api_key: 'key',
+    api_secret: 'secret',
+    timeout: 5000,
+  });
+
+  jest
+    .mocked(cloudinary.api.delete_folder)
+    .mockRejectedValueOnce({ http_code: 429 });
+  await expect(service.deleteEmptyFolder(folder, credentials)).rejects.toThrow(
+    'Cloudinary folder deletion failed',
+  );
+});
 
 it('retrieves video duration when the ordinary Admin API response omits it', async () => {
   const ordinaryResponse = {

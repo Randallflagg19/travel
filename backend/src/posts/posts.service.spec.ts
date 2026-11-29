@@ -43,7 +43,7 @@ function makePost(overrides: Partial<PostRow> = {}): PostRow {
   };
 }
 
-function createService(results: PostRow[][]) {
+function createService(results: Partial<PostRow>[][]) {
   const calls: SqlCall[] = [];
   const queuedResults = [...results];
   const sql = jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -167,7 +167,7 @@ describe('PostsService pinned pagination', () => {
       }),
       'utf8',
     ).toString('base64url');
-    const { service, calls } = createService([[]]);
+    const { service, calls } = createService([[{ country: 'ТаИлАнД' }], []]);
 
     await service.listPage({
       cursor,
@@ -176,11 +176,12 @@ describe('PostsService pinned pagination', () => {
       order: 'desc',
     });
 
-    expect(calls[0]?.values).toContain(pinnedAt);
-    expect(calls[0]?.values).toContain('Thailand');
-    expect(calls[0]?.values).toContain('Bangkok');
-    expect(calls[0]?.text).toContain('p.pinned_at IS NULL');
-    expect(calls[0]?.text).toContain('p.pinned_at < ?::timestamptz');
+    const page = calls.find(({ text }) => text.includes('WITH page AS'));
+    expect(page?.values).toContain(pinnedAt);
+    expect(page?.values).toContainEqual(['ТаИлАнД']);
+    expect(page?.values).toContain('Bangkok');
+    expect(page?.text).toContain('p.pinned_at IS NULL');
+    expect(page?.text).toContain('p.pinned_at < ?::timestamptz');
   });
 
   it('accepts an old cursor without pinned_at as an unpinned cursor', async () => {
@@ -210,8 +211,9 @@ describe('PostsService author isolation', () => {
     async (order) => {
       const { service, calls } = createService([[]]);
       await service.listPage({ authorId, order, country: 'Thailand' });
-      expect(calls[0]?.text).toContain('p.user_id = ?::uuid');
-      expect(calls[0]?.values).toContain(authorId);
+      const page = calls.find(({ text }) => text.includes('WITH page AS'));
+      expect(page?.text).toContain('p.user_id = ?::uuid');
+      expect(page?.values).toContain(authorId);
     },
   );
 
@@ -223,7 +225,7 @@ describe('PostsService author isolation', () => {
           media_type: 'STORY',
           title: 'A',
           text: 'B',
-        } as PostRow,
+        },
       ],
     ]);
     await expect(
@@ -321,7 +323,7 @@ describe('Post metadata response', () => {
       [makePost({ title: 'Updated' })],
       [saved],
       [],
-      [{ id: 'like' } as unknown as PostRow],
+      [{ id: 'like' }],
     ]);
     await expect(
       service.updateMetadata(

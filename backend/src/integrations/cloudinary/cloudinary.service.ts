@@ -197,6 +197,45 @@ export class CloudinaryService {
     }
   }
 
+  async deleteEmptyFolder(folder: string, credentials?: CloudinaryCredentials) {
+    const options = { ...this.sdkOptions(credentials), timeout: 5_000 };
+    try {
+      const children = (await cloudinary.api.sub_folders(folder, {
+        ...options,
+        max_results: 1,
+      })) as { folders?: unknown[] };
+      if (!Array.isArray(children.folders))
+        throw new ServiceUnavailableException(
+          'Cloudinary did not confirm folder contents',
+        );
+      if (children.folders.length) return;
+      const result = (await cloudinary.api.delete_folder(folder, options)) as {
+        deleted?: string[];
+      };
+      if (!result.deleted?.includes(folder)) {
+        throw new ServiceUnavailableException(
+          'Cloudinary did not confirm folder deletion',
+        );
+      }
+    } catch (error) {
+      const status = cloudinaryStatus(error);
+      if (status === 404) return;
+      const response = error as
+        | { message?: string; error?: { message?: string } }
+        | undefined;
+      const message = response?.message ?? response?.error?.message ?? '';
+      if (
+        (status === 400 || status === 409) &&
+        /not empty|non.empty|contain|subfolder|backup/i.test(message)
+      )
+        return;
+      throw cloudinaryFailure(
+        status,
+        'Cloudinary folder deletion failed; retry',
+      );
+    }
+  }
+
   async getUploadResource(
     publicId: string,
     resourceType: 'image' | 'video',

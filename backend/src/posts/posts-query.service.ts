@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import type { PostMediaRow } from '../media/media-contract';
+import { journalCountryValues } from '../places/country-catalog';
 import { normalizePost, type PostRow } from './post.types';
 
 type PostsCursor = {
@@ -66,7 +67,8 @@ export class PostsQueryService {
     nextCursor: string | null;
     hasMore: boolean;
   }> {
-    if (!this.db.client) return { items: [], nextCursor: null, hasMore: false };
+    const sql = this.db.client;
+    if (!sql) return { items: [], nextCursor: null, hasMore: false };
     const safeLimit = Math.max(1, Math.min(50, params?.limit ?? 12));
     const limitPlusOne = safeLimit + 1;
 
@@ -75,6 +77,13 @@ export class PostsQueryService {
     const order: 'asc' | 'desc' = params?.order === 'asc' ? 'asc' : 'desc';
     const wantUnknown = Boolean(params?.unknown);
     const country = params?.country?.trim() ? params.country.trim() : undefined;
+    const countryValues = sql.array(
+      country && !wantUnknown
+        ? await journalCountryValues(sql, country, {
+            authorId: params?.authorId,
+          })
+        : [],
+    );
     const city = params?.city?.trim() ? params.city.trim() : undefined;
     const cursorCreatedAt = decoded?.created_at ?? null;
     const cursorId = decoded?.id ?? null;
@@ -82,7 +91,7 @@ export class PostsQueryService {
 
     const rows =
       order === 'asc'
-        ? await this.db.client<PostRow[]>`
+        ? await sql<PostRow[]>`
             WITH page AS (
               SELECT p.*
               FROM posts p
@@ -101,10 +110,9 @@ export class PostsQueryService {
                   ${wantUnknown}::boolean = true
                   OR ${country ?? null}::text IS NULL
                   OR (
-                    ${city ?? null}::text IS NULL
-                    AND p.country = ${country ?? null}
+                    p.country = ANY(${countryValues}::text[])
+                    AND (${city ?? null}::text IS NULL OR btrim(p.city) = ${city ?? null})
                   )
-                  OR (p.country = ${country ?? null} AND p.city = ${city ?? null})
                 )
                 AND (
                   ${cursorId}::uuid IS NULL
@@ -165,7 +173,7 @@ export class PostsQueryService {
               page.created_at ASC,
               page.id ASC
           `
-        : await this.db.client<PostRow[]>`
+        : await sql<PostRow[]>`
             WITH page AS (
               SELECT p.*
               FROM posts p
@@ -184,10 +192,9 @@ export class PostsQueryService {
                   ${wantUnknown}::boolean = true
                   OR ${country ?? null}::text IS NULL
                   OR (
-                    ${city ?? null}::text IS NULL
-                    AND p.country = ${country ?? null}
+                    p.country = ANY(${countryValues}::text[])
+                    AND (${city ?? null}::text IS NULL OR btrim(p.city) = ${city ?? null})
                   )
-                  OR (p.country = ${country ?? null} AND p.city = ${city ?? null})
                 )
                 AND (
                   ${cursorId}::uuid IS NULL

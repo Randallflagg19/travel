@@ -10,6 +10,9 @@ import { DbService } from '../db/db.service';
 import { MediaSessionsService } from '../media/media-sessions.service';
 import { MediaCleanupService } from '../media/media-cleanup.service';
 import type { MediaUpload } from '../media/media-session.types';
+import { journalCountryKey } from '../places/country-catalog';
+import { assertJournalPublicationLocation } from '../places/journal-cities';
+import { lockJournalWrites } from '../places/journal-write-lock';
 import { publicationBody } from './media-publication.input';
 
 @Injectable()
@@ -33,6 +36,8 @@ export class PublishMediaPostService {
       .digest('hex');
     return this.sql().begin(async (transaction) => {
       const sql = transaction as unknown as Sql;
+      await lockJournalWrites(sql, userId);
+      await this.sessions.lockAlbumForSession(sql, id, userId);
       const session = await this.sessions.lockForUser(sql, id, userId);
       if (session.state === 'PUBLISHED') {
         if (session.publication_hash !== hash)
@@ -45,26 +50,22 @@ export class PublishMediaPostService {
           throw new GoneException('This publication has already been deleted');
         return { postId: session.post_id! };
       }
-      this.sessions.assertOpen(session);
       const sessionCountry = session.album_country ?? session.country;
       const country = sessionCountry ?? body.country;
-      if (sessionCountry && body.country && body.country !== sessionCountry) {
+      if (
+        sessionCountry &&
+        body.country &&
+        journalCountryKey(body.country) !== journalCountryKey(sessionCountry)
+      ) {
         throw new BadRequestException(
           session.album_id
             ? 'Страна публикации должна совпадать со страной альбома'
             : 'Страна публикации должна совпадать со страной формы',
         );
       }
-      if (session.album_id && body.city) {
-        const [city] = await sql`
-          SELECT 1 FROM posts
-          WHERE user_id = ${userId}::uuid AND btrim(country) = ${country}
-            AND btrim(city) = ${body.city}
-          LIMIT 1
-        `;
-        if (!city)
-          throw new BadRequestException('Город не найден в этой стране');
-      }
+      if (body.city || !session.album_id)
+        await assertJournalPublicationLocation(sql, userId, country, body.city);
+      this.sessions.assertOpen(session);
       const uploads = await sql<
         MediaUpload[]
       >`SELECT * FROM media_uploads WHERE session_id = ${id}::uuid AND id = ANY(${sql.array(body.uploadIds)}::uuid[])`;

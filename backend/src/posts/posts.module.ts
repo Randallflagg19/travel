@@ -30,5 +30,6 @@ import { RolesGuard } from '../auth/roles.guard';
     RolesGuard,
     OptionalJwtAuthGuard,
   ],
+  exports: [DeletePostService],
 })
 export class PostsModule {}

@@ -19,6 +19,7 @@ import { AuthModule } from '../src/auth/auth.module';
 import { DbModule } from '../src/db/db.module';
 import { DbService } from '../src/db/db.service';
 import { runVersionedMigrations } from '../src/db/versioned-migrations';
+import { PlacesService } from '../src/places/places.service';
 import { PostsModule } from '../src/posts/posts.module';
 
 const databaseUrl = process.env.AUTHOR_CLOUDINARY_TEST_DATABASE_URL;
@@ -493,6 +494,10 @@ databaseTest('Author Cloudinary connections', () => {
         });
       });
 
+    await new PlacesService({ client: sql } as DbService).addCountry(
+      authorId,
+      'Thailand',
+    );
     await open(nextSession, 'Thailand').expect(200);
     await open(nextSession, 'Japan').expect(409);
     const countryUploadId = randomUUID();

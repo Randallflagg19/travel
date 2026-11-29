@@ -9,6 +9,11 @@ import type { Sql } from 'postgres';
 import type { JwtUser } from '../auth/jwt-user.type';
 import { DbService } from '../db/db.service';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service';
+import {
+  assertJournalPublicationLocation,
+  listJournalCities,
+} from '../places/journal-cities';
+import { lockJournalWrites } from '../places/journal-write-lock';
 import { AuthorCloudinaryService } from '../users/author-cloudinary.service';
 import { MEDIA_LIMITS, objectBody, optionalText, uuid } from './media-contract';
 import {
@@ -36,6 +41,16 @@ export class MediaSessionsService {
     if (!this.db.client)
       throw new BadRequestException('Database is not configured');
     return this.db.client;
+  }
+
+  // Album deletion locks the album before its sessions. Publication and folder
+  // allocation follow the same order when both rows are needed.
+  async lockAlbumForSession(sql: Sql, id: string, userId: string) {
+    await sql`
+      SELECT a.id FROM media_sessions s JOIN albums a ON a.id = s.album_id
+      WHERE s.id = ${id}::uuid AND s.user_id = ${userId}::uuid
+      FOR KEY SHARE OF a
+    `;
   }
 
   async lockForUser(
@@ -84,7 +99,7 @@ export class MediaSessionsService {
       SELECT a.folder_path, u.username, a.country, a.title
       FROM albums a JOIN users u ON u.id = a.user_id
       WHERE a.id = ${albumId}::uuid AND a.user_id = ${userId}::uuid
-      FOR UPDATE OF a
+      FOR NO KEY UPDATE OF a
     `;
     if (!album)
       throw new BadRequestException('Альбом недоступен в вашем журнале');
@@ -126,21 +141,21 @@ export class MediaSessionsService {
     const country = albumId ? null : optionalText(requestedCountry, 200);
     return this.sql().begin(async (transaction) => {
       const sql = transaction as unknown as Sql;
+      await lockJournalWrites(sql, userId);
       let album: MediaAlbum | undefined;
       if (albumId) {
-        [album] = await sql<MediaAlbum[]>`
-          SELECT a.id, a.title, a.country, ARRAY(
-            SELECT DISTINCT btrim(p.city)
-            FROM posts p
-            WHERE p.user_id = a.user_id AND btrim(p.country) = a.country
-              AND NULLIF(btrim(p.city), '') IS NOT NULL
-            ORDER BY 1
-          ) AS cities
+        const [entry] = await sql<Omit<MediaAlbum, 'cities'>[]>`
+          SELECT a.id, a.title, a.country
           FROM albums a
           WHERE a.id = ${albumId}::uuid AND a.user_id = ${userId}::uuid
+          FOR KEY SHARE OF a
         `;
-        if (!album)
+        if (!entry)
           throw new BadRequestException('Альбом недоступен в вашем журнале');
+        album = {
+          ...entry,
+          cities: await listJournalCities(sql, userId, entry.country),
+        };
       }
       const [created] = await sql<Pick<MediaSession, 'author_cloud_name'>[]>`
         INSERT INTO media_sessions (id, user_id, environment, album_id, country, author_cloud_name)
@@ -164,6 +179,7 @@ export class MediaSessionsService {
       ) {
         throw new ConflictException('Эта форма уже открыта для другой ленты');
       }
+      if (country) await assertJournalPublicationLocation(sql, userId, country);
       return {
         id,
         limits: MEDIA_LIMITS,
@@ -250,6 +266,8 @@ export class MediaSessionsService {
 
     return db.begin(async (transaction) => {
       const sql = transaction as unknown as Sql;
+      await lockJournalWrites(sql, userId);
+      if (albumId) await this.lockAlbumForSession(sql, sessionId, userId);
       this.assertOpen(await this.lockForUser(sql, sessionId, userId));
       const [count] = await sql<
         { count: number }[]

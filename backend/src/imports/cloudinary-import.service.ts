@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Sql } from 'postgres';
+import { lockJournalWrites } from '../places/journal-write-lock';
 import { DbService } from '../db/db.service';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service';
 import { CloudinaryCatalogService } from '../integrations/cloudinary/cloudinary-catalog.service';
@@ -92,16 +93,19 @@ export class CloudinaryImportService {
       message: string;
     }> = [];
 
-    const safeInsert = async (r: CloudinaryResource) => {
-      // Reserved files include unfinished uploads and every carousel attachment.
-      // They must never be imported again as independent posts.
-      const reserved = await sql`
-        SELECT 1 FROM post_media WHERE cloudinary_public_id = ${r.public_id}
-        UNION ALL SELECT 1 FROM media_uploads WHERE public_id = ${r.public_id}
-        UNION ALL SELECT 1 FROM media_deletions WHERE public_id = ${r.public_id}
+    // Unfinished uploads and carousel attachments must not become independent posts.
+    const isReserved = async (db: Sql, publicId: string) => {
+      const reserved = await db`
+        SELECT 1 FROM post_media WHERE cloudinary_public_id = ${publicId}
+        UNION ALL SELECT 1 FROM media_uploads WHERE public_id = ${publicId}
+        UNION ALL SELECT 1 FROM media_deletions WHERE public_id = ${publicId}
         LIMIT 1
       `;
-      if (reserved.length) return;
+      return reserved.length > 0;
+    };
+
+    const safeInsert = async (r: CloudinaryResource) => {
+      if (await isReserved(sql, r.public_id)) return;
       const mediaUrl = this.cloud.buildMediaUrl(r);
       if (!mediaUrl) {
         errors.push({
@@ -132,7 +136,11 @@ export class CloudinaryImportService {
       }
 
       try {
-        const rows = await sql<{ id: string }[]>`
+        const rows = await sql.begin(async (transaction) => {
+          const tx = transaction as unknown as Sql;
+          await lockJournalWrites(tx, params.userId);
+          if (await isReserved(tx, r.public_id)) return [];
+          return tx<{ id: string }[]>`
           INSERT INTO posts (
             user_id, media_type, media_url, cloudinary_public_id, folder, country, city, lat, lng, created_at, media_width, media_height
           )
@@ -155,7 +163,8 @@ export class CloudinaryImportService {
           -- For Postgres to use that index for conflict resolution, the conflict target must repeat the predicate.
           ON CONFLICT (cloudinary_public_id) WHERE cloudinary_public_id IS NOT NULL DO NOTHING
           RETURNING id
-        `;
+          `;
+        });
         if (rows.length > 0) inserted += 1;
       } catch (e) {
         errors.push({

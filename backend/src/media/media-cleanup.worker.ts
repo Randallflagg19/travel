@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 import { MediaCleanupService } from './media-cleanup.service';
+import { MediaFolderCleanupService } from './media-folder-cleanup.service';
 
 @Injectable()
 export class MediaCleanupWorker
@@ -17,6 +18,7 @@ export class MediaCleanupWorker
   constructor(
     private readonly db: DbService,
     private readonly cleanup: MediaCleanupService,
+    private readonly folders: MediaFolderCleanupService,
   ) {}
 
   onApplicationBootstrap() {
@@ -24,6 +26,7 @@ export class MediaCleanupWorker
     const run = () => {
       void this.cleanup
         .retryCleanup()
+        .then(() => this.folders.retryCleanup())
         .catch(() =>
           this.logger.warn('Media cleanup failed; it will retry automatically'),
         );

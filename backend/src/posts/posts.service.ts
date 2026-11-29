@@ -8,6 +8,9 @@ import { DbService } from '../db/db.service';
 import { CloudinaryService } from '../integrations/cloudinary/cloudinary.service';
 import type { JwtUser } from '../auth/jwt-user.type';
 import { objectBody } from '../media/media-contract';
+import type { Sql } from 'postgres';
+import { assertJournalPublicationLocation } from '../places/journal-cities';
+import { lockJournalWrites } from '../places/journal-write-lock';
 import {
   normalizePost,
   type PostRow,
@@ -113,8 +116,30 @@ export class PostsService {
       input.mediaWidth,
       input.mediaHeight,
     );
+    const story = input.mediaType === 'STORY';
+    if (
+      story &&
+      ((input.country != null && typeof input.country !== 'string') ||
+        (input.city != null && typeof input.city !== 'string'))
+    ) {
+      throw new BadRequestException('Введите названия страны и города текстом');
+    }
+    const country = story
+      ? input.country?.trim() || null
+      : (input.country ?? null);
+    const city = story ? input.city?.trim() || null : (input.city ?? null);
 
-    const rows = await this.db.client<PostRow[]>`
+    const rows = await this.db.client.begin(async (transaction) => {
+      const sql = transaction as unknown as Sql;
+      await lockJournalWrites(sql, input.userId);
+      if (story)
+        await assertJournalPublicationLocation(
+          sql,
+          input.userId,
+          country,
+          city,
+        );
+      return sql<PostRow[]>`
       INSERT INTO posts (
         user_id, media_type, media_url, cloudinary_public_id, folder, text, title, country, city, lat, lng, media_width, media_height
       )
@@ -126,8 +151,8 @@ export class PostsService {
         ${input.folder ?? null},
         ${input.text ?? null},
         ${input.title?.trim() || null},
-        ${input.country ?? null},
-        ${input.city ?? null},
+        ${country},
+        ${city},
         ${input.lat ?? null},
         ${input.lng ?? null},
         ${dimensions.width},
@@ -137,7 +162,8 @@ export class PostsService {
         *,
         0::int as like_count,
         0::int as comment_count
-    `;
+      `;
+    });
     const post = rows[0] ? normalizePost(rows[0]) : undefined;
     if (!post) throw new BadRequestException('Post was not created');
     if (post && input.cloudinaryPublicId?.trim()) {

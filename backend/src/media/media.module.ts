@@ -5,6 +5,7 @@ import { MediaEnvironmentService } from './media-environment.service';
 import { MediaSessionsService } from './media-sessions.service';
 import { MediaCleanupService } from './media-cleanup.service';
 import { MediaCleanupWorker } from './media-cleanup.worker';
+import { MediaFolderCleanupService } from './media-folder-cleanup.service';
 import { MediaController } from './media.controller';
 
 @Module({
@@ -14,8 +15,14 @@ import { MediaController } from './media.controller';
     MediaEnvironmentService,
     MediaSessionsService,
     MediaCleanupService,
+    MediaFolderCleanupService,
     MediaCleanupWorker,
   ],
-  exports: [MediaSessionsService, MediaCleanupService, MediaEnvironmentService],
+  exports: [
+    MediaSessionsService,
+    MediaCleanupService,
+    MediaEnvironmentService,
+    MediaFolderCleanupService,
+  ],
 })
 export class MediaModule {}

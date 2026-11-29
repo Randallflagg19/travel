@@ -3,4 +3,5 @@ export {
   displayCountryName,
   displayCountryImage,
   displayPlaceTitle,
+  matchesCountry,
 } from "./lib/place-labels";

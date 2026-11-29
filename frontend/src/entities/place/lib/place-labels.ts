@@ -23,3 +23,12 @@ export function displayPlaceTitle(country: string, city: string): string {
   if (country && city) return `${displayCountryName(country)} / ${city}`;
   return displayCountryName(country || city);
 }
+
+export function matchesCountry(
+  place: { country: string; aliases?: string[] },
+  selectedCountry: string,
+): boolean {
+  const selection = selectedCountry.trim().toLowerCase();
+  return place.country.trim().toLowerCase() === selection ||
+    Boolean(place.aliases?.some((alias) => alias.toLowerCase() === selection));
+}

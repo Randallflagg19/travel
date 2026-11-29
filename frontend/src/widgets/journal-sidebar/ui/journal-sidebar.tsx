@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useJournalNavigation } from "@/features/journal-navigation";
-import { displayCountryImage, displayCountryName, usePlaces } from "@/entities/place";
+import { JournalCreateCountry, JournalDeleteCountry, useJournalNavigation } from "@/features/journal-navigation";
+import { displayCountryImage, displayCountryName, matchesCountry, usePlaces } from "@/entities/place";
 import Image from "next/image";
 import { MapPin, Palmtree, Trash2 } from "lucide-react";
 import { useAuth } from "@/entities/session";
@@ -29,6 +29,7 @@ export function PlacesSidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 
   const placesQuery = usePlaces(author?.id, isAuthorReady);
+  const countryRemovalToken = deleteMode && canDelete && auth.user?.id === author?.id ? auth.accessToken : null;
 
   const initialOpen = useMemo(() => {
     return selectedCountry;
@@ -137,13 +138,13 @@ export function PlacesSidebar({ onNavigate }: { onNavigate?: () => void }) {
         ) : (
           <div className="space-y-3 px-1">
             {placesQuery.data?.countries.map((c) => {
-              const isOpen = openCountry === c.country;
-              const isActiveCountry = selectedCountry === c.country;
-              const displayCountry = displayCountryName(c.country);
-              const countryImage = displayCountryImage(displayCountry);
+              const isOpen = matchesCountry(c, openCountry);
+              const isActiveCountry = matchesCountry(c, selectedCountry);
+              const displayCountry = c.label ?? displayCountryName(c.country);
+              const countryImage = displayCountryImage(c.country);
 
               return (
-                <div key={c.country} className="rounded-[1.35rem]">
+                <div key={c.country} className="relative rounded-[1.35rem]">
                   <button
                     type="button"
                     className={`group relative h-28 w-full overflow-hidden rounded-[1.35rem] border text-left shadow-lg shadow-black/20 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200/70 ${
@@ -176,11 +177,21 @@ export function PlacesSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     </span>
                   </button>
 
+                  {countryRemovalToken && author ? (
+                    <JournalDeleteCountry
+                      place={c}
+                      authorId={author.id}
+                      token={countryRemovalToken}
+                      className="absolute top-2 right-2"
+                      iconOnly
+                    />
+                  ) : null}
+
                   {isOpen && c.cities.length > 1 ? (
                     <div className="ml-5 mt-2 space-y-1 border-l border-white/10 pl-3">
                       {c.cities.map((cc) => {
                         const isActiveCity =
-                          selectedCountry === c.country &&
+                          isActiveCountry &&
                           selectedCity === cc.city;
                         return (
                           <Button
@@ -206,6 +217,7 @@ export function PlacesSidebar({ onNavigate }: { onNavigate?: () => void }) {
                 </div>
               );
             })}
+            {author ? <JournalCreateCountry key={author.id} authorId={author.id} /> : null}
           </div>
         )}
       </ScrollArea>

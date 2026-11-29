@@ -198,6 +198,137 @@ test("author without Cloudinary sees the connection error before choosing files"
   expect(state.cloudRequests).toHaveLength(0);
 });
 
+test("cities and albums expose delete buttons only in delete mode", async ({ page }) => {
+  const cities = ["Bangkok", "Pattaya"];
+  const state = await mockMedia(page, {
+    album: winterAlbum,
+    cities,
+    posts: [{ ...post(), city: "Pattaya" }],
+  });
+  let albums = [{ ...winterAlbum, postCount: 1 }];
+  const staleVersion = "a".repeat(64);
+  const currentVersion = "b".repeat(64);
+  let albumVersion = staleVersion;
+  await page.route("**/api-proxy/places/albums?*", (route) => route.fulfill({ json: { albums } }));
+  await page.route(`**/api-proxy/places/albums/${winterAlbum.id}/deletion`, (route) =>
+    route.fulfill({ json: { albumCount: 1, postCount: 1, version: albumVersion, blockedReason: null } }),
+  );
+  await page.route(`**/api-proxy/places/albums/${winterAlbum.id}?*`, (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    const version = new URL(route.request().url()).searchParams.get("version");
+    if (version === staleVersion) {
+      albumVersion = currentVersion;
+      return route.fulfill({ status: 409, json: { message: "Состав записей изменился. Откройте подтверждение ещё раз." } });
+    }
+    expect(version).toBe(currentVersion);
+    albums = [];
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api-proxy/places/cities/deletion?*", (route) =>
+    route.fulfill({ json: { albumCount: 0, postCount: 1, version: currentVersion, blockedReason: null } }),
+  );
+  await page.route("**/api-proxy/places/countries/deletion?*", (route) =>
+    route.fulfill({ json: { albumCount: 1, postCount: 1, version: currentVersion, blockedReason: "Вложения защищены настройками Cloudinary." } }),
+  );
+  await page.route("**/api-proxy/places/cities?*", (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    const { searchParams } = new URL(route.request().url());
+    expect(Object.fromEntries(searchParams)).toEqual({ country: "Thailand", city: "Pattaya", version: currentVersion });
+    cities.splice(cities.indexOf("Pattaya"), 1);
+    state.posts = [];
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto(`/?author=${authorId}&country=Thailand&album=${winterAlbum.id}`);
+  const nav = page.getByRole("navigation", { name: "Навигация по стране" });
+  const button = (name: string) => nav.getByRole("button", { name, exact: true });
+  const removeAlbum = button(`Удалить альбом ${winterAlbum.title}`);
+  const removeCity = button("Удалить город Pattaya");
+  const removeOtherCity = button("Удалить город Bangkok");
+  const removeCountry = page.getByRole("button", { name: "Удалить страну Thailand", exact: true });
+  const removePost = page.getByRole("button", { name: "Удалить пост", exact: true });
+  await expect(button(winterAlbum.title)).toBeVisible();
+  await expect(removeAlbum).toHaveCount(0);
+  await expect(removeCity).toHaveCount(0);
+  await expect(removeCountry).toHaveCount(0);
+  await page.getByRole("button", { name: "Удаление", exact: true }).click();
+  await expect(removeCountry).toBeVisible();
+  await removeCountry.click();
+  const countryDialog = page.getByRole("dialog", { name: "Удалить страну «Thailand»?" });
+  await expect(countryDialog.getByRole("alert")).toContainText("защищены настройками Cloudinary");
+  await expect(countryDialog.getByRole("button", { name: "Удалить", exact: true })).toBeDisabled();
+  await countryDialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(removeOtherCity).toBeVisible();
+  await expect(removeAlbum).toBeVisible();
+  await button("Pattaya").click();
+  await expect(removePost).toBeVisible();
+  await expect(removeAlbum).toBeVisible();
+  await removeCity.click();
+  const cityDialog = page.getByRole("dialog", { name: "Удалить город «Pattaya»?" });
+  await expect(cityDialog.getByText(/Публикаций — 1/)).toBeVisible();
+  const cancel = cityDialog.getByRole("button", { name: "Отмена", exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(button("Pattaya")).toBeVisible();
+  await removeCity.click();
+  await cityDialog.getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(cityDialog).toHaveCount(0);
+  await expect(button("Pattaya")).toHaveCount(0);
+  await expect(button("Вся страна")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(winterAlbum.title)).toBeVisible();
+
+  await button(winterAlbum.title).click();
+  await removeAlbum.click();
+  const albumDialog = page.getByRole("dialog", { name: `Удалить альбом «${winterAlbum.title}»?` });
+  const confirmAlbum = albumDialog.getByRole("button", { name: "Удалить", exact: true });
+  await expect(albumDialog.getByText(/Публикаций — 1/)).toBeVisible();
+  await confirmAlbum.click();
+  await expect(albumDialog.getByRole("alert")).toContainText("Состав записей изменился");
+  await expect(albumDialog.getByText(/Публикаций — 1/)).toBeVisible();
+  await expect(confirmAlbum).toBeDisabled();
+  await albumDialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(button(winterAlbum.title)).toBeVisible();
+  await removeAlbum.click();
+  await expect(albumDialog.getByText(/Публикаций — 1/)).toBeVisible();
+  await confirmAlbum.click();
+  await expect(button(winterAlbum.title)).toHaveCount(0);
+  await expect(button("Вся страна")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Выключить удаление", exact: true }).click();
+  await expect(removeOtherCity).toHaveCount(0);
+});
+
+test("a story draft can be reused after its selected city is deleted", async ({ page }) => {
+  const state = await mockMedia(page, { cities: ["Pattaya"] });
+  await page.route("**/api-proxy/posts", (route) => {
+    if (route.request().method() === "POST" && route.request().postDataJSON().city === "Pattaya") {
+      return route.fulfill({ status: 400, json: { message: "Город не найден в этой стране. Выберите место заново." } });
+    }
+    return route.fallback();
+  });
+  await page.goto(`/?author=${authorId}&country=Thailand&city=Pattaya`);
+  const open = page.locator('button[aria-label="Новая история"]:visible');
+  await open.click();
+  const story = page.getByRole("dialog", { name: "Новая история", exact: true });
+  const title = story.getByPlaceholder("Заголовок", { exact: true });
+  const text = story.getByPlaceholder("Расскажите, что произошло…");
+  const publish = story.getByRole("button", { name: "Опубликовать", exact: true });
+  await title.fill("Черновик истории");
+  await text.fill("Текст должен остаться в форме");
+  await publish.click();
+  await expect(story.getByRole("alert")).toContainText("Выберите место заново");
+  await expect(title).toHaveValue("Черновик истории");
+  await expect(text).toHaveValue("Текст должен остаться в форме");
+  await story.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await page.getByRole("group", { name: "Города" }).getByRole("button", { name: "Вся страна", exact: true }).click();
+  await open.click();
+  await expect(title).toHaveValue("Черновик истории");
+  await publish.click();
+  await expect(story).toHaveCount(0);
+  expect(state.stories).toEqual([
+    { mediaType: "STORY", country: "Thailand", title: "Черновик истории", text: "Текст должен остаться в форме" },
+  ]);
+});
+
 test("a photo from the album form uses the album folder and appears in all matching feeds", async ({ page }) => {
   const state = await mockMedia(page, { album: winterAlbum, cities: winterAlbum.cities });
   const dialog = await openComposer(page, `country=Thailand&album=${winterAlbum.id}`);

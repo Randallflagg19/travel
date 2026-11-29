@@ -56,7 +56,7 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
         if (error instanceof MediaCloudinaryConnectionRequiredError || error instanceof MediaPublishingUnavailableError) {
           sessionAttempted.current = false;
           setSessionStatus({ error: error.message });
-        } else if (albumId && error instanceof MediaRequestError && error.status === 400) {
+        } else if (error instanceof MediaRequestError && error.status === 400) {
           sessionAttempted.current = false;
           setSessionStatus({ error: error.message });
         } else {
@@ -176,7 +176,7 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
       await publishMedia(accessToken, sessionId, prepared.current, abort.signal);
       published();
     } catch (submitError) {
-      if (!abort.signal.aborted && album && prepared.current && submitError instanceof MediaRequestError && submitError.status === 400) {
+      if (!abort.signal.aborted && prepared.current && submitError instanceof MediaRequestError && submitError.status === 400) {
         prepared.current = null;
         setLocked(false);
         setError(submitError.message);

@@ -1,6 +1,6 @@
 import { Folder } from "lucide-react";
+import { JournalDeleteItem, JournalPlaceChip } from "@/features/journal-navigation";
 import type { ApiAlbum } from "@/shared/api/api";
-import { Button } from "@/shared/ui/button";
 import { JournalCreateAlbum } from "./journal-create-album";
 
 export function JournalAlbums({
@@ -12,6 +12,7 @@ export function JournalAlbums({
   isError,
   onSelect,
   onCreated,
+  onRemoved,
 }: {
   country: string;
   accessToken: string | null;
@@ -21,6 +22,7 @@ export function JournalAlbums({
   isError: boolean;
   onSelect: (albumId: string) => void;
   onCreated: () => void;
+  onRemoved?: (album: ApiAlbum) => Promise<void>;
 }) {
   const hasChips = albums.length > 0 || Boolean(accessToken);
   const showStatus = !selectedAlbumId;
@@ -36,17 +38,17 @@ export function JournalAlbums({
         {hasChips ? (
           <ul aria-labelledby="journal-albums-label" className="flex flex-wrap items-center gap-1.5">
             {albums.map((album) => (
-              <li key={album.id} className="max-w-full min-w-0">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-pressed={selectedAlbumId === album.id}
-                  onClick={() => onSelect(album.id)}
-                  className="group h-auto min-h-11 max-w-full gap-1.5 rounded-full border border-amber-100/15 bg-[#071014]/60 px-3 py-1.5 text-amber-50/88 whitespace-normal hover:border-emerald-200/35 hover:bg-emerald-200/10 hover:text-amber-50 aria-pressed:border-emerald-100/65 aria-pressed:bg-emerald-100 aria-pressed:text-emerald-950 lg:min-h-9"
+              <li key={album.id} className="flex max-w-full min-w-0">
+                <JournalPlaceChip
+                  selected={selectedAlbumId === album.id}
+                  onSelect={() => onSelect(album.id)}
+                  action={accessToken && onRemoved && Number.isSafeInteger(album.postCount) ? (
+                    <JournalDeleteItem target={{ kind: "album", id: album.id }} token={accessToken} name={album.title} onRemoved={() => onRemoved(album)} />
+                  ) : null}
                 >
-                  <Folder aria-hidden="true" className="size-3.5 shrink-0 text-emerald-200/75 group-aria-pressed:text-emerald-800" />
+                  <Folder aria-hidden="true" className="size-3.5 text-emerald-200/75 group-data-[selected=true]/place-chip:text-emerald-800" />
                   <span className="min-w-0 wrap-anywhere">{album.title}</span>
-                </Button>
+                </JournalPlaceChip>
               </li>
             ))}
             {accessToken ? (

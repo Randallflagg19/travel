@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { matchesCountry } from "@/entities/place";
 import type { PlacesResponse } from "@/shared/api/api";
 
 export function useJournalSelectionState({
@@ -13,7 +14,7 @@ export function useJournalSelectionState({
   all: boolean;
 }) {
   const selectedCountryPlace = useMemo(
-    () => places?.countries.find((item) => item.country === selectedCountry),
+    () => places?.countries.find((place) => matchesCountry(place, selectedCountry)),
     [places, selectedCountry],
   );
 

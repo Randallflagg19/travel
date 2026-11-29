@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { displayCountryName, usePlaces } from "@/entities/place";
+import { displayCountryName, matchesCountry, usePlaces } from "@/entities/place";
 import { AuthorSelector } from "@/entities/author";
 import { useAuth } from "@/entities/session";
 import {
@@ -16,7 +16,7 @@ import {
 import { PostMetadataDialog, PostDeleteDialog } from "@/features/manage-post";
 import { MediaViewer, useMediaViewer } from "@/features/media-viewer";
 import { FeedPostGrid, useFeedPosts } from "@/widgets/post-feed";
-import { fetchAlbums, type ApiPost } from "@/shared/api/api";
+import { fetchAlbums, type ApiAlbum, type ApiCountryPlace, type ApiPost } from "@/shared/api/api";
 import { useInView } from "@/shared/lib/hooks/use-in-view";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/shared/ui/card";
 import { Button } from "@/shared/ui/button";
@@ -41,6 +41,8 @@ export function JournalPage() {
     selectedCity,
     selectedAlbumId,
     selectAlbum,
+    selectCountry,
+    selectAll,
     all,
     headerTitle,
     isSelectionReady,
@@ -76,8 +78,9 @@ export function JournalPage() {
   const albums = albumsQuery.data?.albums ?? [];
   const selectedAlbum = albums.find((album) => album.id === selectedAlbumId);
   const canLoadPosts = isAlbumView ? Boolean(selectedAlbum) : canLoadPlacePosts;
+  const countryTitle = selectedCountryPlace?.label ?? displayCountryName(selectedCountry);
   const albumTitle = selectedAlbum
-    ? `${displayCountryName(selectedCountry)} → ${selectedAlbum.title}`
+    ? `${countryTitle} → ${selectedAlbum.title}`
     : null;
   const albumFeedMessage = selectedAlbum
     ? "Пока нет записей"
@@ -87,11 +90,43 @@ export function JournalPage() {
         ? "Альбом не найден"
         : "Загружаем альбом…";
   const showCountryNavigation = Boolean(selectedCountryPlace || selectedAlbum);
-  const canCreateAlbum =
-    auth.user?.id === author?.id &&
+  const canManagePlaces =
+    isAuthorReady && auth.user?.id === author?.id &&
     (auth.user?.role === "AUTHOR" ||
       auth.user?.role === "ADMIN" ||
       auth.user?.role === "SUPERADMIN");
+  const removalToken = deleteMode && canManagePlaces ? auth.accessToken : null;
+
+  async function onAlbumRemoved(album: ApiAlbum) {
+    queryClient.setQueryData<{ albums: ApiAlbum[] }>(albumsKey, (current) =>
+      current && { albums: current.albums.filter(({ id }) => id !== album.id) },
+    );
+    void queryClient.invalidateQueries({ queryKey: albumsKey, exact: true });
+    void queryClient.invalidateQueries({ queryKey: ["posts"] });
+    await queryClient.invalidateQueries({ queryKey: ["places"] });
+
+    if (new URLSearchParams(window.location.search).get("album") !== album.id) return;
+    const places = queryClient.getQueryData<typeof placesQuery.data>(["places", albumAuthorId]);
+    if (places?.countries.some((place) => matchesCountry(place, album.country))) {
+      selectCountry(album.country);
+    } else {
+      selectAll();
+    }
+  }
+
+  function onCityRemoved(place: ApiCountryPlace, city: string) {
+    void queryClient.invalidateQueries({ queryKey: ["places"] });
+    const route = new URLSearchParams(window.location.search);
+    if (
+      route.get("author") === author?.id &&
+      matchesCountry(place, route.get("country") ?? "") &&
+      route.get("city") === city
+    ) {
+      selectCountry(place.country);
+    }
+    void queryClient.invalidateQueries({ queryKey: ["albums", author?.id] });
+    void queryClient.invalidateQueries({ queryKey: ["posts"] });
+  }
 
   const { postsQueryKey, postsQuery, items: placePosts, loadMorePosts } = useFeedPosts({
     order,
@@ -168,7 +203,7 @@ export function JournalPage() {
   const heroTitle =
     albumTitle ??
     (isSelectionReady && !all
-      ? headerTitle.replace(" / ", ": ")
+      ? countryTitle && selectedCity ? `${countryTitle}: ${selectedCity}` : countryTitle || headerTitle
       : author?.username.toLowerCase() === "tapir"
         ? "Tapir Travel"
         : author?.name?.trim() || author?.username || "Travel");
@@ -176,7 +211,7 @@ export function JournalPage() {
     author?.username.toLowerCase() === "tapir"
       ? selectHeroPhoto({
           all,
-          country: selectedCountry,
+          country: selectedCountryPlace?.country ?? selectedCountry,
           city: selectedCity,
         })
       : null;
@@ -224,6 +259,8 @@ export function JournalPage() {
       />
 
       <MobileChapters
+        countryEditorAuthorId={canManagePlaces ? author?.id : undefined}
+        deleteMode={deleteMode}
         selectedCountry={selectedCountry}
         places={placesQuery.data}
         isLoading={placesQuery.isLoading}
@@ -235,11 +272,17 @@ export function JournalPage() {
             country={selectedCountry}
             cities={selectedCountryPlace?.cities ?? []}
             selectedCity={isAlbumView ? null : selectedCity}
+            editor={canManagePlaces && auth.accessToken && selectedCountryPlace
+              ? { authorId: author.id, accessToken: auth.accessToken, countryTitle }
+              : undefined}
+            onRemoved={removalToken && selectedCountryPlace
+              ? (city) => onCityRemoved(selectedCountryPlace, city)
+              : undefined}
           />
           <JournalAlbums
             key={`${author.id}:${selectedCountry}`}
             country={selectedCountry}
-            accessToken={canCreateAlbum ? auth.accessToken : null}
+            accessToken={canManagePlaces ? auth.accessToken : null}
             albums={albums}
             selectedAlbumId={selectedAlbumId}
             isPending={albumsQuery.isPending}
@@ -248,6 +291,7 @@ export function JournalPage() {
             onCreated={() => {
               void queryClient.invalidateQueries({ queryKey: albumsKey, exact: true });
             }}
+            onRemoved={removalToken ? onAlbumRemoved : undefined}
           />
         </nav>
       ) : null}

@@ -23,6 +23,7 @@ export function StoryCreateButton({
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const canCreate = Boolean(
     auth.accessToken &&
     journal.ready &&
@@ -36,6 +37,7 @@ export function StoryCreateButton({
   async function save() {
     if (!auth.accessToken || !title.trim() || !text.trim()) return;
     setSaving(true);
+    setError(null);
     try {
       await createPost(auth.accessToken, {
         mediaType: "STORY",
@@ -51,6 +53,8 @@ export function StoryCreateButton({
       setTitle("");
       setText("");
       setOpen(false);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Не удалось опубликовать историю.");
     } finally {
       setSaving(false);
     }
@@ -63,7 +67,7 @@ export function StoryCreateButton({
         type="button"
         variant="ghost"
         size={iconOnly ? "icon" : "sm"}
-        onClick={() => setOpen(true)}
+        onClick={() => { setError(null); setOpen(true); }}
         className={className}
         aria-label="Новая история"
       >
@@ -105,6 +109,7 @@ export function StoryCreateButton({
               placeholder="Расскажите, что произошло…"
               className="min-h-64 w-full resize-y rounded-lg border border-white/15 bg-black/20 px-3 py-2 leading-relaxed text-amber-50 placeholder:text-white/35"
             />
+            {error ? <p role="alert" className="mt-3 text-sm text-red-200">{error}</p> : null}
             <div className="mt-4 flex justify-end">
               <Button
                 onClick={() => void save()}

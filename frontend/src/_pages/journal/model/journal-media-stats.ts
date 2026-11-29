@@ -1,3 +1,4 @@
+import { matchesCountry } from "@/entities/place";
 import type { PlacesResponse, PostTypeStats } from "@/shared/api/api";
 
 export type FeedMediaStats = Pick<PostTypeStats, "photos" | "videos">;
@@ -28,9 +29,7 @@ export function selectFeedMediaStats({
     );
   }
 
-  const country = places.countries.find(
-    (item) => item.country === selectedCountry,
-  );
+  const country = places.countries.find((place) => matchesCountry(place, selectedCountry));
   if (!country) return { ...EMPTY_STATS };
 
   if (!selectedCity) {

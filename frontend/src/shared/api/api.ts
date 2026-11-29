@@ -42,13 +42,22 @@ export type PlacesResponse = {
   totals?: PostTypeStats;
   countries: Array<{
     country: string;
+    aliases?: string[];
+    label?: string;
     count: number;
     stats: PostTypeStats;
     cities: Array<{ city: string; count: number; stats: PostTypeStats }>;
   }>;
 };
 
-export type ApiAlbum = { id: string; country: string; title: string };
+export type ApiAlbum = { id: string; country: string; title: string; postCount: number };
+export type ApiCountryPlace = PlacesResponse["countries"][number];
+export type JournalRemovalPreview = {
+  version: string;
+  blockedReason: string | null;
+  albumCount: number;
+  postCount: number;
+};
 
 export type ApiAuthor = {
   id: string;
@@ -197,6 +206,64 @@ export async function fetchPlaces(authorId?: string): Promise<PlacesResponse> {
   return (await res.json()) as PlacesResponse;
 }
 
+export async function addJournalCountry(accessToken: string, name: string): Promise<{ country: { country: string; label: string } }> {
+  const res = await fetch(`${getApiBaseUrl()}/places/countries`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error(await readApiError(res));
+  return (await res.json()) as { country: { country: string; label: string } };
+}
+
+export async function addJournalCity(accessToken: string, country: string, name: string): Promise<{ country: string; city: string }> {
+  const res = await fetch(`${getApiBaseUrl()}/places/cities`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ country, name }),
+  });
+  if (!res.ok) throw new Error(await readApiError(res));
+  return (await res.json()) as { country: string; city: string };
+}
+
+export type JournalRemovalTarget =
+  | { kind: "country"; country: string }
+  | { kind: "city"; country: string; city: string }
+  | { kind: "album"; id: string };
+
+function journalRemovalUrl(target: JournalRemovalTarget, version?: string) {
+  const search = new URLSearchParams();
+  const path = target.kind === "album"
+    ? `albums/${encodeURIComponent(target.id)}`
+    : target.kind === "country" ? "countries" : "cities";
+  if (target.kind !== "album") search.set("country", target.country);
+  if (target.kind === "city") search.set("city", target.city);
+  if (version !== undefined) search.set("version", version);
+  const action = version === undefined ? "/deletion" : "";
+  return `${getApiBaseUrl()}/places/${path}${action}${search.size ? `?${search}` : ""}`;
+}
+
+export async function fetchJournalRemoval(accessToken: string, target: JournalRemovalTarget): Promise<JournalRemovalPreview> {
+  const res = await fetch(journalRemovalUrl(target), {
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(await readApiError(res));
+  const preview = (await res.json()) as JournalRemovalPreview;
+  if (!/^[0-9a-f]{64}$/.test(preview.version)) {
+    throw new Error("Сервер пока не поддерживает эту проверку удаления.");
+  }
+  return preview;
+}
+
+export async function deleteJournalItem(accessToken: string, target: JournalRemovalTarget, version: string): Promise<void> {
+  const res = await fetch(journalRemovalUrl(target, version), {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(await readApiError(res));
+}
+
 export async function fetchAlbums(
   authorId: string,
   country: string,
@@ -217,7 +284,7 @@ export async function fetchAlbums(
 export async function createAlbum(
   accessToken: string,
   body: { country: string; title: string },
-): Promise<{ album: ApiAlbum }> {
+): Promise<{ album: Omit<ApiAlbum, "postCount"> }> {
   const api = getApiBaseUrl();
   const res = await fetch(`${api}/places/albums`, {
     method: "POST",
@@ -230,7 +297,7 @@ export async function createAlbum(
   if (!res.ok) {
     throw new Error(await readApiError(res));
   }
-  return (await res.json()) as { album: ApiAlbum };
+  return (await res.json()) as { album: Omit<ApiAlbum, "postCount"> };
 }
 
 export async function fetchAuthors(): Promise<AuthorsResponse> {
@@ -460,8 +527,7 @@ export async function createPost(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const text = await readApiError(res);
-    throw new Error(`Create post failed (${res.status}): ${text}`);
+    throw new Error(await readApiError(res) || "Не удалось создать публикацию.");
   }
   return (await res.json()) as { post: ApiPost };
 }

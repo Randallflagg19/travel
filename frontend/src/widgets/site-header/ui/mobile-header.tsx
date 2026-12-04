@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { LogIn, LogOut, Trash2 } from "lucide-react";
-import { usePathname } from "next/navigation";
 import { Button } from "@/shared/ui/button";
 import { useJournalNavigation } from "@/features/journal-navigation";
 import { useAuth } from "@/entities/session";
@@ -20,21 +19,22 @@ export function MobileHeader() {
     isAuthorReady,
     selectedCountry,
     selectedCity,
-    selectedAlbumId,
+    selectedAlbum,
+    albumRef,
     deleteMode,
+    isJournalPage,
     toggleDeleteMode,
     homeHref,
   } = useJournalNavigation();
   const publicationContext = {
     authorId: author?.id ?? null,
-    ready: isAuthorReady,
+    ready: isAuthorReady && (!albumRef || Boolean(selectedAlbum)),
     country: selectedCountry,
     city: selectedCity,
-    albumId: selectedAlbumId || undefined,
+    albumId: selectedAlbum?.id,
   };
-  const pathname = usePathname();
   const canDelete = Boolean(
-    pathname === "/" &&
+    isJournalPage &&
     auth.user &&
     (auth.user.role === "ADMIN" ||
       auth.user.role === "SUPERADMIN" ||

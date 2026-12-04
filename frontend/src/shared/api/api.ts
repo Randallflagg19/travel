@@ -50,7 +50,7 @@ export type PlacesResponse = {
   }>;
 };
 
-export type ApiAlbum = { id: string; country: string; title: string; postCount: number };
+export type ApiAlbum = { id: string; country: string; title: string; slug?: string; postCount: number };
 export type ApiCountryPlace = PlacesResponse["countries"][number];
 export type JournalRemovalPreview = {
   version: string;

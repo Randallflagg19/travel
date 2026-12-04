@@ -8,6 +8,7 @@ import {
 } from './author-cloudinary-migration';
 import { migrateAuthorMedia } from './author-media-migration';
 import { migrateAlbums } from './albums-migration';
+import { migrateAlbumSlugs } from './album-slugs-migration';
 import {
   migrateJournalCities,
   migrateJournalCountries,
@@ -92,6 +93,10 @@ export async function runVersionedMigrations(sql: Sql) {
     if (!versions.some((row) => row.version === '014_journal_country_keys')) {
       await migrateJournalCountryKeys(tx);
       await tx`INSERT INTO schema_migrations (version) VALUES ('014_journal_country_keys')`;
+    }
+    if (!versions.some((row) => row.version === '015_album_slugs')) {
+      await migrateAlbumSlugs(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('015_album_slugs')`;
     }
   });
 }

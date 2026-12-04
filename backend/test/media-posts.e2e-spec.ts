@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import postgres, { type Sql } from 'postgres';
 import { DbService } from '../src/db/db.service';
+import { migrateAlbumSlugs } from '../src/db/album-slugs-migration';
 import { runMigrations } from '../src/db/migrations';
 import { runVersionedMigrations } from '../src/db/versioned-migrations';
 import { CloudinaryService } from '../src/integrations/cloudinary/cloudinary.service';
@@ -82,6 +83,7 @@ databaseTest(
         '012_media_folder_cleanup',
         '013_journal_cities',
         '014_journal_country_keys',
+        '015_album_slugs',
       ]);
       expect(
         await sql`SELECT * FROM post_media WHERE post_id = ${oldId}`,
@@ -239,6 +241,44 @@ databaseTest(
         undefined,
       );
     }, 30000);
+
+    it('backfills stable album links and accepts inserts from older writers', async () => {
+      await sql.begin(async (transaction) => {
+        const tx = transaction as unknown as Sql;
+        const fixture = tx(`${schema}_links`);
+        await tx`CREATE SCHEMA ${fixture}`;
+        await tx`SET LOCAL search_path TO ${fixture}`;
+        await tx`CREATE TABLE albums (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, title text)`;
+        const user = randomUUID();
+        await tx`
+          INSERT INTO albums (user_id, title)
+          VALUES (${user}, 'Зимовка 26–27'), (${user}, 'Zimovka 26-27')
+        `;
+        await migrateAlbumSlugs(tx);
+        expect(await tx`SELECT slug FROM albums ORDER BY id`).toEqual([
+          { slug: 'zimovka-26-27' },
+          { slug: 'zimovka-26-27-2' },
+        ]);
+        await tx`
+          INSERT INTO albums (user_id, title)
+          VALUES (${user}, 'Zimovka 26-27-2'), (${user}, '🌴'), (${randomUUID()}, 'ЗИМОВКА 26-27')
+        `;
+        expect(await tx`SELECT slug FROM albums ORDER BY slug`).toEqual([
+          { slug: 'album' },
+          { slug: 'zimovka-26-27' },
+          { slug: 'zimovka-26-27' },
+          { slug: 'zimovka-26-27-2' },
+          { slug: 'zimovka-26-27-2-2' },
+        ]);
+        const uuidTitle = randomUUID();
+        expect(
+          await tx`
+          INSERT INTO albums (user_id, title) VALUES (${user}, ${uuidTitle}) RETURNING slug
+        `,
+        ).toEqual([{ slug: `album-${uuidTitle}` }]);
+        await tx`DROP SCHEMA ${fixture} CASCADE`;
+      });
+    });
 
     it('publishes into matching feeds and deletes only the selected album and its media', async () => {
       const userId = randomUUID();
@@ -501,7 +541,11 @@ databaseTest(
       expect(cloud.destroy).not.toHaveBeenCalled();
       await expect(places.listAlbums(userId, 'Thailand')).resolves.toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id: albumId, postCount: 2 }),
+          expect.objectContaining({
+            id: albumId,
+            slug: 'zimovka-26-27',
+            postCount: 2,
+          }),
         ]),
       );
 
@@ -540,7 +584,11 @@ databaseTest(
       );
 
       await expect(places.listAlbums(userId, 'Thailand')).resolves.toEqual([
-        expect.objectContaining({ id: duplicateAlbum, postCount: 0 }),
+        expect.objectContaining({
+          id: duplicateAlbum,
+          slug: 'zimovka-26-27-2',
+          postCount: 0,
+        }),
       ]);
       await expect(
         queries.listPage({ authorId: userId, country: 'Thailand' }),
@@ -621,6 +669,7 @@ databaseTest(
       `;
       const places = new PlacesService({ client: sql } as unknown as DbService);
       const album = await places.createAlbum(userId, 'Thailand', 'Зимовка');
+      expect(album.slug).toBe('zimovka');
       await expect(places.listPlaces(userId)).resolves.toMatchObject({
         countries: [{ country: 'Thailand', count: 1 }],
         totals: { posts: 1, stories: 1 },

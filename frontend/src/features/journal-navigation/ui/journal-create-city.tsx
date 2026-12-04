@@ -16,13 +16,13 @@ export function JournalCreateCity({ authorId, accessToken, country, countryTitle
   const [name, setName] = useState("");
   const submitting = useRef(false);
   const queryClient = useQueryClient();
-  const { selectCity } = useJournalRoutes();
+  const { selectCity, readCurrentRoute } = useJournalRoutes();
   const add = useMutation({
     mutationFn: (name: string) => addJournalCity(accessToken, country, name),
     retry: false,
     onSuccess: async (place) => {
       await queryClient.invalidateQueries({ queryKey: ["places", authorId], exact: true });
-      const route = new URLSearchParams(window.location.search);
+      const route = readCurrentRoute();
       if (route.get("author") === authorId && route.get("country") === country) {
         selectCity(place.country, place.city);
       }

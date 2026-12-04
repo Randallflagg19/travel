@@ -13,7 +13,7 @@ export function JournalCreateCountry({
   authorId: string;
 }) {
   const { user, accessToken } = useAuth();
-  const { selectCountry } = useJournalRoutes();
+  const { selectCountry, readCurrentRoute } = useJournalRoutes();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -23,7 +23,7 @@ export function JournalCreateCountry({
     retry: false,
     onSuccess: async ({ country }) => {
       await queryClient.invalidateQueries({ queryKey: ["places", authorId], exact: true });
-      if (new URLSearchParams(window.location.search).get("author") === authorId) {
+      if (readCurrentRoute().get("author") === authorId) {
         selectCountry(country.country);
       }
       setOpen(false);

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback } from "react";
-import { buildJournalUrl } from "./journal-url";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo } from "react";
+import { buildJournalUrl, isAlbumPath, readJournalRoute } from "./journal-url";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { readPlaceSelection } from "./place-selection";
 import { displayCountryName, displayPlaceTitle } from "@/entities/place";
 
@@ -14,7 +14,10 @@ export type JournalParams = {
   deleteMode: boolean;
   selectedCountry: string;
   selectedCity: string;
-  selectedAlbumId: string;
+  albumRef: string;
+  isJournalPage: boolean;
+  onAlbumPath: boolean;
+  routeParams: URLSearchParams;
   all: boolean;
   headerTitle: string;
   isSelectionReady: boolean;
@@ -22,15 +25,18 @@ export type JournalParams = {
 
 export function useJournalParams(): JournalParams {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const onAlbumPath = isAlbumPath(pathname);
+  const searchParams = useMemo(() => readJournalRoute(pathname, search), [pathname, search]);
 
   const order: JournalOrder =
     searchParams.get("order") === "asc" ? "asc" : "desc";
   const deleteMode = searchParams.get("delete") === "1";
   const { selectedCountry, selectedCity: city, all } =
     readPlaceSelection(searchParams);
-  const selectedAlbumId = selectedCountry ? (searchParams.get("album") ?? "") : "";
-  const selectedCity = selectedAlbumId ? "" : city;
+  const albumRef = selectedCountry ? (searchParams.get("album") ?? "") : "";
+  const selectedCity = albumRef ? "" : city;
 
   const headerTitle = all
     ? "Все посты"
@@ -48,11 +54,11 @@ export function useJournalParams(): JournalParams {
         buildJournalUrl(searchParams.toString(), {
           type: "order",
           order: next,
-        }),
+        }, onAlbumPath),
         { scroll: false },
       );
     },
-    [router, searchParams],
+    [router, searchParams, onAlbumPath],
   );
 
   return {
@@ -61,7 +67,10 @@ export function useJournalParams(): JournalParams {
     deleteMode,
     selectedCountry,
     selectedCity,
-    selectedAlbumId,
+    albumRef,
+    isJournalPage: pathname === "/" || onAlbumPath,
+    onAlbumPath,
+    routeParams: searchParams,
     all,
     headerTitle,
     isSelectionReady,

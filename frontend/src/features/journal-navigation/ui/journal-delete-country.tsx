@@ -15,11 +15,11 @@ export function JournalDeleteCountry({ place, authorId, token, className, iconOn
   iconOnly?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const { selectAll } = useJournalRoutes();
+  const { selectAll, readCurrentRoute } = useJournalRoutes();
   const label = place.label ?? place.country;
 
   function onRemoved() {
-    const route = new URLSearchParams(window.location.search);
+    const route = readCurrentRoute();
     if (route.get("author") === authorId && matchesCountry(place, route.get("country") ?? "")) {
       selectAll();
     }

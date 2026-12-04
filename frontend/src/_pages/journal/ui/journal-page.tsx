@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { displayCountryName, matchesCountry, usePlaces } from "@/entities/place";
 import { AuthorSelector } from "@/entities/author";
@@ -16,7 +16,7 @@ import {
 import { PostMetadataDialog, PostDeleteDialog } from "@/features/manage-post";
 import { MediaViewer, useMediaViewer } from "@/features/media-viewer";
 import { FeedPostGrid, useFeedPosts } from "@/widgets/post-feed";
-import { fetchAlbums, type ApiAlbum, type ApiCountryPlace, type ApiPost } from "@/shared/api/api";
+import type { ApiAlbum, ApiCountryPlace, ApiPost } from "@/shared/api/api";
 import { useInView } from "@/shared/lib/hooks/use-in-view";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/shared/ui/card";
 import { Button } from "@/shared/ui/button";
@@ -39,9 +39,14 @@ export function JournalPage() {
     deleteMode,
     selectedCountry,
     selectedCity,
-    selectedAlbumId,
+    albumRef,
+    selectedAlbum,
+    albums,
+    albumsKey,
+    albumsQuery,
     selectAlbum,
     selectCountry,
+    readCurrentRoute,
     selectAll,
     all,
     headerTitle,
@@ -51,7 +56,7 @@ export function JournalPage() {
     authorsQuery,
     selectAuthor,
     isAuthorReady,
-  } = useJournalNavigation({ canonicalizeAuthor: true });
+  } = useJournalNavigation({ canonicalize: true });
   const isOwnAuthorJournal =
     isAuthorReady && auth.user?.role === "AUTHOR" && auth.user.id === author?.id;
   const placesQuery = usePlaces(author?.id, isAuthorReady);
@@ -63,20 +68,7 @@ export function JournalPage() {
       selectedCity,
       all,
     });
-  const isAlbumView = Boolean(selectedAlbumId);
-  const albumAuthorId =
-    isAuthorReady && selectedCountry && (selectedCountryPlace || isAlbumView)
-      ? author?.id
-      : undefined;
-  const albumsKey = ["albums", albumAuthorId, selectedCountry];
-  const albumsQuery = useQuery({
-    queryKey: albumsKey,
-    queryFn: albumAuthorId
-      ? ({ signal }) => fetchAlbums(albumAuthorId, selectedCountry, signal)
-      : skipToken,
-  });
-  const albums = albumsQuery.data?.albums ?? [];
-  const selectedAlbum = albums.find((album) => album.id === selectedAlbumId);
+  const isAlbumView = Boolean(albumRef);
   const canLoadPosts = isAlbumView ? Boolean(selectedAlbum) : canLoadPlacePosts;
   const countryTitle = selectedCountryPlace?.label ?? displayCountryName(selectedCountry);
   const albumTitle = selectedAlbum
@@ -105,8 +97,12 @@ export function JournalPage() {
     void queryClient.invalidateQueries({ queryKey: ["posts"] });
     await queryClient.invalidateQueries({ queryKey: ["places"] });
 
-    if (new URLSearchParams(window.location.search).get("album") !== album.id) return;
-    const places = queryClient.getQueryData<typeof placesQuery.data>(["places", albumAuthorId]);
+    const route = readCurrentRoute();
+    const albumToken = route.get("album");
+    if (!author || route.get("author") !== author.id ||
+      !matchesCountry(selectedCountryPlace ?? album, route.get("country") ?? "") ||
+      (albumToken !== album.id && albumToken !== album.slug)) return;
+    const places = queryClient.getQueryData<typeof placesQuery.data>(["places", author.id]);
     if (places?.countries.some((place) => matchesCountry(place, album.country))) {
       selectCountry(album.country);
     } else {
@@ -116,9 +112,9 @@ export function JournalPage() {
 
   function onCityRemoved(place: ApiCountryPlace, city: string) {
     void queryClient.invalidateQueries({ queryKey: ["places"] });
-    const route = new URLSearchParams(window.location.search);
+    const route = readCurrentRoute();
     if (
-      route.get("author") === author?.id &&
+      author && route.get("author") === author.id &&
       matchesCountry(place, route.get("country") ?? "") &&
       route.get("city") === city
     ) {
@@ -284,10 +280,10 @@ export function JournalPage() {
             country={selectedCountry}
             accessToken={canManagePlaces ? auth.accessToken : null}
             albums={albums}
-            selectedAlbumId={selectedAlbumId}
+            selectedAlbumId={selectedAlbum?.id ?? ""}
             isPending={albumsQuery.isPending}
             isError={albumsQuery.isError}
-            onSelect={(albumId) => selectAlbum(selectedCountry, albumId)}
+            onSelect={(album) => selectAlbum(author.username, album)}
             onCreated={() => {
               void queryClient.invalidateQueries({ queryKey: albumsKey, exact: true });
             }}

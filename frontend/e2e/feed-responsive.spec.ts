@@ -307,6 +307,7 @@ test("opening an empty album hides the place feed and survives reload", async ({
     id: "8b7a00d9-3000-487e-968b-e6a262dabd6a",
     country: "Indonesia",
     title: "Зимовка",
+    slug: "zimovka",
   };
   await page.route("**/api-proxy/places/albums?*", (route) =>
     route.fulfill({ json: { albums: [winter] } }),
@@ -321,9 +322,7 @@ test("opening an empty album hides the place feed and survives reload", async ({
 
   await album.click();
   await expect(empty).toBeVisible();
-  const params = new URL(page.url()).searchParams;
-  expect(params.get("album")).toBe(winter.id);
-  expect(params.has("city")).toBe(false);
+  await expect(page).toHaveURL("/tapir/Indonesia/zimovka");
   await expect(album).toHaveAttribute("aria-pressed", "true");
   await expect(country).toHaveAttribute("aria-pressed", "false");
   await expect(story).toHaveCount(0);
@@ -331,9 +330,17 @@ test("opening an empty album hides the place feed and survives reload", async ({
   await page.reload();
   await expect(empty).toBeVisible();
   await expect(album).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("combobox", { name: "Порядок постов" }).selectOption("asc");
+  await expect(page).toHaveURL("/tapir/Indonesia/zimovka?order=asc");
   await country.click();
   await expect(story).toBeVisible();
-  expect(new URL(page.url()).searchParams.has("album")).toBe(false);
+  const countryUrl = new URL(page.url());
+  expect(countryUrl.pathname).toBe("/");
+  expect(Object.fromEntries(countryUrl.searchParams)).toEqual({ author: "admin", country: "Indonesia", order: "asc" });
+  await page.goBack();
+  await expect(empty).toBeVisible();
+  await expect(album).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL("/tapir/Indonesia/zimovka?order=asc");
 });
 
 test("desktop preserves standard, featured, and story column spans", async ({

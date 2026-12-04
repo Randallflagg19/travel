@@ -15,7 +15,7 @@ import {
 import { lockJournalWrites } from './journal-write-lock';
 import { listJournalCities } from './journal-cities';
 
-type Album = { id: string; country: string; title: string };
+type Album = { id: string; country: string; title: string; slug: string };
 type ListedAlbum = Album & { postCount: number };
 
 type PlaceRow = {
@@ -209,7 +209,7 @@ export class PlacesService {
       ) OR EXISTS (
         SELECT 1 FROM saved
       )
-      RETURNING id, country, title
+      RETURNING id, country, title, slug
     `;
     });
 
@@ -229,7 +229,7 @@ export class PlacesService {
       await journalCountryValues(sql, country, { authorId, albums: true }),
     );
     const albums = await sql<ListedAlbum[]>`
-      SELECT a.id, a.country, a.title, (
+      SELECT a.id, a.country, a.title, a.slug, (
         SELECT COUNT(*)::int FROM posts p WHERE p.album_id = a.id
       ) AS "postCount"
       FROM albums a

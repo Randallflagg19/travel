@@ -20,7 +20,7 @@ export function JournalAlbums({
   selectedAlbumId: string;
   isPending: boolean;
   isError: boolean;
-  onSelect: (albumId: string) => void;
+  onSelect: (album: ApiAlbum) => void;
   onCreated: () => void;
   onRemoved?: (album: ApiAlbum) => Promise<void>;
 }) {
@@ -41,7 +41,7 @@ export function JournalAlbums({
               <li key={album.id} className="flex max-w-full min-w-0">
                 <JournalPlaceChip
                   selected={selectedAlbumId === album.id}
-                  onSelect={() => onSelect(album.id)}
+                  onSelect={() => onSelect(album)}
                   action={accessToken && onRemoved && Number.isSafeInteger(album.postCount) ? (
                     <JournalDeleteItem target={{ kind: "album", id: album.id }} token={accessToken} name={album.title} onRemoved={() => onRemoved(album)} />
                   ) : null}

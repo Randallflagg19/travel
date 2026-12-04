@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readPlaceSelection } from "../src/features/journal-navigation/model/place-selection";
 import { buildPostsCountryCityFilter } from "../src/features/journal-navigation/model/posts-query-params";
-import { buildJournalUrl } from "../src/features/journal-navigation/model/journal-url";
+import { buildJournalUrl, readJournalRoute } from "../src/features/journal-navigation/model/journal-url";
 
 test("home and explicit all use the same selection and unfiltered API request", () => {
   const expected = { all: true, selectedCountry: "", selectedCity: "" };
@@ -52,9 +52,13 @@ test("album navigation replaces the city and keeps journal and ordering", () => 
   const selected = buildJournalUrl("author=friend&country=Thailand&city=Bangkok&order=asc", {
     type: "album",
     country: "Thailand",
-    albumId: "winter",
+    albumId: "00000000-0000-4000-8000-000000000020",
+    username: "Friend",
+    slug: "winter",
   });
-  const albumParams = new URL(selected, "http://localhost").searchParams;
+  expect(selected).toBe("/friend/Thailand/winter?order=asc");
+  const albumUrl = new URL(selected, "http://localhost");
+  const albumParams = readJournalRoute(albumUrl.pathname, albumUrl.searchParams);
   expect(Object.fromEntries(albumParams)).toEqual({
     author: "friend",
     country: "Thailand",
@@ -62,11 +66,20 @@ test("album navigation replaces the city and keeps journal and ordering", () => 
     album: "winter",
   });
 
-  const sorted = buildJournalUrl(albumParams.toString(), { type: "order", order: "desc" });
-  expect(new URL(sorted, "http://localhost").searchParams.get("album")).toBe("winter");
+  const sorted = buildJournalUrl(albumParams.toString(), { type: "order", order: "desc" }, true);
+  expect(sorted).toBe("/friend/Thailand/winter?order=desc");
 
   const country = buildJournalUrl(albumParams.toString(), { type: "country", country: "Thailand" });
   expect(new URL(country, "http://localhost").searchParams.has("album")).toBe(false);
   const city = buildJournalUrl(albumParams.toString(), { type: "city", country: "Thailand", city: "Pattaya" });
   expect(new URL(city, "http://localhost").searchParams.has("album")).toBe(false);
+});
+
+test("album path segments are decoded once and override conflicting query filters", () => {
+  const selected = buildJournalUrl("all=true", {
+    type: "album", username: "Tapir", country: "Sri Lanka", slug: "winter-2", albumId: "unused-id",
+  });
+  expect(selected).toBe("/tapir/Sri%20Lanka/winter-2");
+  const params = readJournalRoute(selected, "author=other&country=China&album=old&all=true&city=Beijing&order=asc");
+  expect(Object.fromEntries(params)).toEqual({ author: "tapir", country: "Sri Lanka", album: "winter-2", order: "asc" });
 });

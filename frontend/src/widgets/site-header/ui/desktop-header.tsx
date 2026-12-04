@@ -11,14 +11,14 @@ import {
 
 export function DesktopHeader() {
   const auth = useAuth();
-  const { author, isAuthorReady, selectedCountry, selectedCity, selectedAlbumId } =
+  const { author, isAuthorReady, selectedCountry, selectedCity, selectedAlbum, albumRef } =
     useJournalNavigation();
   const publicationContext = {
     authorId: author?.id ?? null,
-    ready: isAuthorReady,
+    ready: isAuthorReady && (!albumRef || Boolean(selectedAlbum)),
     country: selectedCountry,
     city: selectedCity,
-    albumId: selectedAlbumId || undefined,
+    albumId: selectedAlbum?.id,
   };
   const displayName = auth.user?.name?.trim()
     ? auth.user.name.trim()

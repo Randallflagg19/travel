@@ -16,10 +16,12 @@ const authorId = "00000000-0000-4000-8000-000000000010";
 const winterAlbum = {
   id: "00000000-0000-4000-8000-000000000020",
   title: "Зимовка 26–27",
+  slug: "zimovka-26-27",
   country: "Thailand",
   countryLabel: "Таиланд",
   cities: ["Bangkok", "Pattaya"],
 };
+const winterAlbumPath = "/traveller/Thailand/zimovka-26-27";
 const winterFolder = `travel/traveller/TH/${winterAlbum.title}`;
 const pixel = (color = "315755") => `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='800'%3E%3Crect width='1200' height='800' fill='%23${color}'/%3E%3C/svg%3E`;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=", "base64");
@@ -172,14 +174,14 @@ async function mockMedia(page: Page, options: {
   return state;
 }
 
-async function showComposer(page: Page, selection = "all=true") {
-  await page.goto(`/?author=${authorId}&${selection}`);
+async function showComposer(page: Page, url = "/?author=traveller&all=true") {
+  await page.goto(url);
   await page.locator('button[aria-label="Новая публикация"]:visible').click();
   return page.getByRole("dialog", { name: "Новая публикация", exact: true });
 }
 
-async function openComposer(page: Page, selection?: string) {
-  const dialog = await showComposer(page, selection);
+async function openComposer(page: Page, url?: string) {
+  const dialog = await showComposer(page, url);
   await expect(dialog.getByRole("button", { name: "Добавить файлы" })).toBeEnabled();
   return dialog;
 }
@@ -240,6 +242,7 @@ test("cities and albums expose delete buttons only in delete mode", async ({ pag
   });
 
   await page.goto(`/?author=${authorId}&country=Thailand&album=${winterAlbum.id}`);
+  await expect(page).toHaveURL(winterAlbumPath);
   const nav = page.getByRole("navigation", { name: "Навигация по стране" });
   const button = (name: string) => nav.getByRole("button", { name, exact: true });
   const removeAlbum = button(`Удалить альбом ${winterAlbum.title}`);
@@ -252,6 +255,7 @@ test("cities and albums expose delete buttons only in delete mode", async ({ pag
   await expect(removeCity).toHaveCount(0);
   await expect(removeCountry).toHaveCount(0);
   await page.getByRole("button", { name: "Удаление", exact: true }).click();
+  await expect(page).toHaveURL(`${winterAlbumPath}?delete=1`);
   await expect(removeCountry).toBeVisible();
   await removeCountry.click();
   const countryDialog = page.getByRole("dialog", { name: "Удалить страну «Thailand»?" });
@@ -278,6 +282,7 @@ test("cities and albums expose delete buttons only in delete mode", async ({ pag
   await expect(button(winterAlbum.title)).toBeVisible();
 
   await button(winterAlbum.title).click();
+  await expect(button(winterAlbum.title)).toHaveAttribute("aria-pressed", "true");
   await removeAlbum.click();
   const albumDialog = page.getByRole("dialog", { name: `Удалить альбом «${winterAlbum.title}»?` });
   const confirmAlbum = albumDialog.getByRole("button", { name: "Удалить", exact: true });
@@ -331,7 +336,7 @@ test("a story draft can be reused after its selected city is deleted", async ({ 
 
 test("a photo from the album form uses the album folder and appears in all matching feeds", async ({ page }) => {
   const state = await mockMedia(page, { album: winterAlbum, cities: winterAlbum.cities });
-  const dialog = await openComposer(page, `country=Thailand&album=${winterAlbum.id}`);
+  const dialog = await openComposer(page, winterAlbumPath);
   await expect(dialog.getByText("Таиланд → Зимовка 26–27", { exact: true })).toBeVisible();
   const city = dialog.getByRole("combobox", { name: /Город/ });
   await expect(city).toHaveValue("");
@@ -347,7 +352,12 @@ test("a photo from the album form uses the album folder and appears in all match
   expect(state.publications[0]).toMatchObject({ country: "Thailand", city: "Bangkok" });
   await expect(page.getByText("Фото зимовки", { exact: true })).toBeVisible();
   await expect(page.getByText("Старая запись", { exact: true })).toHaveCount(0);
-  expect(state.postQueries.some((query) => new URLSearchParams(query).get("albumId") === winterAlbum.id)).toBe(true);
+  expect(state.postQueries.length).toBeGreaterThan(0);
+  for (const query of state.postQueries) {
+    const params = new URLSearchParams(query);
+    expect(params.get("authorId")).toBe(authorId);
+    expect(params.get("albumId")).toBe(winterAlbum.id);
+  }
 
   const cities = page.getByRole("group", { name: "Города", exact: true });
   await cities.getByRole("button", { name: "Вся страна", exact: true }).click();
@@ -356,6 +366,16 @@ test("a photo from the album form uses the album folder and appears in all match
   await cities.getByRole("button", { name: "Bangkok", exact: true }).click();
   await expect(page.getByText("Фото зимовки", { exact: true })).toBeVisible();
   await expect(page.getByText("Старая запись", { exact: true })).toHaveCount(0);
+});
+
+test("a missing album link stays on that album without opening the country feed", async ({ page }) => {
+  const state = await mockMedia(page, { album: winterAlbum });
+  await page.goto("/traveller/Thailand/missing-album");
+  const feed = page.getByRole("region", { name: "Лента альбома" });
+  await expect(feed.getByText("Альбом не найден", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/traveller/Thailand/missing-album");
+  await expect(page.getByRole("button", { name: "Новая публикация" })).toHaveCount(0);
+  expect(state.postQueries).toEqual([]);
 });
 
 test("files stay local until Publish; order, cover and removal are preserved", async ({ page }, info) => {
@@ -401,7 +421,7 @@ for (const context of [
 ]) {
   test(`publication inherits the current location without editable fields: ${context.selection}`, async ({ page }) => {
     const state = await mockMedia(page);
-    const dialog = await openComposer(page, context.selection);
+    const dialog = await openComposer(page, `/?author=traveller&${context.selection}`);
     await expect(dialog.getByRole("textbox", { name: "Страна", exact: true })).toHaveCount(0);
     await expect(dialog.getByRole("textbox", { name: "Город", exact: true })).toHaveCount(0);
     await dialog.getByLabel("Выбрать фото и видео").setInputFiles([image("trip.png")]);
@@ -851,7 +871,7 @@ test("a country with multiple cities shows new country posts and still filters b
       { ...post("chiang-mai", "Запись из Чиангмая"), city: "Chiang Mai" },
     ],
   });
-  const dialog = await openComposer(page, "country=Thailand");
+  const dialog = await openComposer(page, "/?author=traveller&country=Thailand");
   await dialog.getByLabel("Выбрать фото и видео").setInputFiles([image("first.png"), image("second.png")]);
   await dialog.getByRole("textbox", { name: /Название/ }).fill("Публикация по стране");
   await dialog.getByRole("button", { name: "Опубликовать", exact: true }).click();

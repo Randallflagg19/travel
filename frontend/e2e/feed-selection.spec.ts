@@ -25,7 +25,7 @@ test("country and city selections retain their API filters", () => {
 
 test("switching journals clears the previous place and delete mode while preserving order", () => {
   const url = buildJournalUrl("author=first&country=Thailand&city=Bangkok&delete=1&order=asc", {
-    type: "author", authorId: "second",
+    type: "author", username: "Second",
   });
   const params = new URL(url, "http://localhost").searchParams;
   expect(Object.fromEntries(params)).toEqual({ author: "second", order: "asc", all: "true" });

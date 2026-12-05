@@ -30,14 +30,14 @@ export function useJournalNavigation({ canonicalize = false } = {}) {
   const selectedAlbum = onAlbumPath
     ? albums.find((album) => album.slug === albumRef)
     : albums.find((album) => album.id === albumRef) ?? albums.find((album) => album.slug === albumRef);
-  const homeHref = buildJournalUrl("", { type: "home", authorId: author?.id });
+  const homeHref = buildJournalUrl("", { type: "home", username: author?.username });
 
   useEffect(() => {
     if (!canonicalize || !author) return;
     if (isAuthorReady && albumRef && albumsQuery.isPending) return;
     const next = new URLSearchParams(routeParams);
     const useAlbumPath = isAuthorReady && (onAlbumPath || Boolean(selectedAlbum?.slug));
-    next.set("author", useAlbumPath ? author.username.toLowerCase() : author.id);
+    next.set("author", author.username.toLowerCase());
     if (!isAuthorReady) {
       next.delete("country");
       next.delete("city");
@@ -61,7 +61,7 @@ export function useJournalNavigation({ canonicalize = false } = {}) {
     const next = selected.authors.find((item) => item.id === id);
     if (!next || next.id === author?.id) return;
     router.push(buildJournalUrl(routeParams.toString(), {
-      type: "author", authorId: next.id,
+      type: "author", username: next.username,
     }), { scroll: false });
   }
 

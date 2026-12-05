@@ -336,7 +336,7 @@ test("opening an empty album hides the place feed and survives reload", async ({
   await expect(story).toBeVisible();
   const countryUrl = new URL(page.url());
   expect(countryUrl.pathname).toBe("/");
-  expect(Object.fromEntries(countryUrl.searchParams)).toEqual({ author: "admin", country: "Indonesia", order: "asc" });
+  expect(Object.fromEntries(countryUrl.searchParams)).toEqual({ author: "tapir", country: "Indonesia", order: "asc" });
   await page.goBack();
   await expect(empty).toBeVisible();
   await expect(album).toHaveAttribute("aria-pressed", "true");

@@ -50,7 +50,7 @@ async function holdCanonicalResponse(page: Page) {
   const released = new Promise<void>((resolve) => { resume = resolve; });
   const held = new Promise<void>((resolve) => { markHeld = resolve; });
   await page.route(
-    (url) => url.pathname === "/" && url.searchParams.has("_rsc") && url.searchParams.get("author") === "admin",
+    (url) => url.pathname === "/" && url.searchParams.has("_rsc") && url.searchParams.get("author") === "tapir",
     async (route) => {
       const response = await route.fetch();
       markHeld();
@@ -81,7 +81,7 @@ for (const width of [390, 1440]) {
     } finally {
       canonical.resume();
     }
-    await expect(page).toHaveURL(/author=admin/);
+    await expect(page).toHaveURL(/author=tapir/);
     await page.waitForLoadState("networkidle");
     expect(requests.map((r) => r.endpoint).sort()).toEqual(["places", "posts"]);
   });
@@ -100,8 +100,16 @@ test("a default author's city filter loads before URL canonicalization", async (
   } finally {
     canonical.resume();
   }
-  await expect(page).toHaveURL(/author=admin/);
+  await expect(page).toHaveURL(/author=tapir/);
   expect(new URL(page.url()).searchParams.get("city")).toBe("Bali");
+});
+
+test("a saved city URL keeps its filters when the author ID becomes a username", async ({ page }) => {
+  const requests = await mockAuthorsAndJournals(page);
+  await page.goto("/?author=admin&country=Indonesia&city=Bali&order=asc");
+  await expect(page).toHaveURL("/?author=tapir&country=Indonesia&city=Bali&order=asc");
+  await expect(page.getByRole("heading", { name: "История Tapir" })).toBeVisible();
+  expect(requests.every((request) => request.authorId === "admin")).toBe(true);
 });
 
 test("an unknown author waits for filters to be cleared before loading a journal", async ({ page }) => {
@@ -117,7 +125,7 @@ test("an unknown author waits for filters to be cleared before loading a journal
   }
   await expect(page.getByRole("heading", { name: "История Tapir" })).toBeVisible();
   const params = new URL(page.url()).searchParams;
-  expect(params.get("author")).toBe("admin");
+  expect(params.get("author")).toBe("tapir");
   expect(params.get("all")).toBe("true");
   expect(params.has("country")).toBe(false);
   expect(params.has("city")).toBe(false);

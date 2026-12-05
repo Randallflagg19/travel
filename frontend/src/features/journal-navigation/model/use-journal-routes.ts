@@ -10,20 +10,20 @@ export function useJournalRoutes() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  // Editors and non-album routes still identify journals by their database ID.
-  function readCurrentRoute() {
+  // Editors compare database IDs. Browser links use the public username.
+  function readCurrentRoute(key: "id" | "username" = "id") {
     const route = currentJournalRoute();
     const ref = route.get("author");
     const authors = queryClient.getQueryData<AuthorsResponse>(["authors"]);
     const author = authors?.items.find((item) => matchesJournalAuthor(item, ref));
-    if (author) route.set("author", author.id);
+    if (author) route.set("author", key === "id" ? author.id : author.username.toLowerCase());
     return route;
   }
 
   function navigate(change: JournalChange) {
     // Async editor callbacks can finish after the user has changed the current filters.
     const keepAlbumPath = change.type === "toggle-delete" && isAlbumPath(window.location.pathname);
-    const route = keepAlbumPath ? currentJournalRoute() : readCurrentRoute();
+    const route = readCurrentRoute("username");
     router.push(buildJournalUrl(route.toString(), change, keepAlbumPath), { scroll: false });
   }
 

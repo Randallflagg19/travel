@@ -1,10 +1,10 @@
 export type JournalChange =
-  | { type: "author"; authorId: string }
+  | { type: "author"; username: string }
   | { type: "country"; country: string }
   | { type: "city"; country: string; city: string }
   | { type: "album"; country: string; albumId: string; username: string; slug?: string }
   | { type: "all" }
-  | { type: "home"; authorId?: string }
+  | { type: "home"; username?: string }
   | { type: "order"; order: "asc" | "desc" }
   | { type: "toggle-delete" };
 
@@ -59,7 +59,7 @@ export function buildJournalUrl(search: string, change: JournalChange, useAlbumP
   const next = new URLSearchParams(search);
   switch (change.type) {
     case "author":
-      next.set("author", change.authorId);
+      next.set("author", change.username.toLowerCase());
       next.delete("country");
       next.delete("city");
       next.delete("album");
@@ -81,7 +81,7 @@ export function buildJournalUrl(search: string, change: JournalChange, useAlbumP
     case "album":
       next.delete("all");
       next.delete("city");
-      if (change.slug) next.set("author", change.username.toLowerCase());
+      next.set("author", change.username.toLowerCase());
       next.set("country", change.country);
       next.set("album", change.slug || change.albumId);
       return journalHref(next, Boolean(change.slug));
@@ -92,8 +92,8 @@ export function buildJournalUrl(search: string, change: JournalChange, useAlbumP
       next.set("all", "true");
       break;
     case "home":
-      return change.authorId
-        ? `/?author=${encodeURIComponent(change.authorId)}`
+      return change.username
+        ? `/?author=${encodeURIComponent(change.username.toLowerCase())}`
         : "/";
     case "order":
       next.set("order", change.order);

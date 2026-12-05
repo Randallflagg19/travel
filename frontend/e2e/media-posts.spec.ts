@@ -378,6 +378,16 @@ test("a missing album link stays on that album without opening the country feed"
   expect(state.postQueries).toEqual([]);
 });
 
+test("HEIC cover is visible before upload", async ({ page }) => {
+  const state = await mockMedia(page);
+  const dialog = await openComposer(page);
+  await dialog.getByLabel("Выбрать фото и видео").setInputFiles("e2e/fixtures/preview.heic");
+  const preview = dialog.getByRole("img", { name: "preview.heic" });
+  await expect.poll(() => preview.evaluateAll((images) =>
+    images.map((image) => (image as HTMLImageElement).naturalWidth)), { timeout: 20000 }).toEqual([32]);
+  expect(state.cloudRequests).toHaveLength(0);
+});
+
 test("files stay local until Publish; order, cover and removal are preserved", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const state = await mockMedia(page);

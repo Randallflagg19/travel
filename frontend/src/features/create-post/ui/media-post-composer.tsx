@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- previews are local object URLs */
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
+import { LocalPhotoPreview } from "./local-photo-preview";
 import { LOCAL_MEDIA_LIMITS, MediaCloudinaryConnectionRequiredError, MediaPublishingUnavailableError, MediaRequestError, cancelMediaSession, completeMedia, localMediaType, openMediaSession,
   publishMedia, reserveMedia, uploadToCloudinary, type PublicationAlbum, type PublicationInput } from "../model/media-upload";
 
@@ -260,7 +260,7 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
                     const current = event.currentTarget;
                     current.closest("ol")?.querySelectorAll("video").forEach((video) => { if (video !== current) video.pause(); });
                   }} />
-                  : <img src={item.url} alt={item.file.name} className="h-full w-full object-contain" />}
+                  : <LocalPhotoPreview file={item.file} url={item.url} />}
                 <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-xs">{index === 0 ? "Обложка" : index + 1}</span>
               </div>
               <div className="space-y-2 p-2">

@@ -16,6 +16,7 @@ type FeedPostsOptions = {
   selectedCountry: string;
   selectedCity: string;
   all: boolean;
+  foodOnly: boolean;
   isCountryFeed: boolean;
   authorId?: string;
   albumId?: string;
@@ -24,7 +25,7 @@ type FeedPostsOptions = {
 };
 
 export function useFeedPosts({
-  order, selectedCountry, selectedCity, all, isCountryFeed, authorId, albumId, accessToken, enabled,
+  order, selectedCountry, selectedCity, all, foodOnly, isCountryFeed, authorId, albumId, accessToken, enabled,
 }: FeedPostsOptions) {
   const queryClient = useQueryClient();
   const postsQueryKey = useMemo(
@@ -36,12 +37,13 @@ export function useFeedPosts({
         country: selectedCountry,
         city: selectedCity,
         all,
+        foodOnly,
         authorId,
         albumId,
         accessToken,
       },
     ],
-    [order, selectedCountry, selectedCity, all, authorId, albumId, accessToken],
+    [order, selectedCountry, selectedCity, all, foodOnly, authorId, albumId, accessToken],
   );
 
   const postsQuery = useInfiniteQuery({
@@ -54,6 +56,7 @@ export function useFeedPosts({
           order,
           authorId,
           albumId,
+          foodOnly,
           ...buildPostsCountryCityFilter({
             all,
             selectedCountry,

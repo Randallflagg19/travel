@@ -36,6 +36,8 @@ export function JournalPage() {
   const {
     order,
     setOrder,
+    foodOnly,
+    setFoodOnly,
     deleteMode,
     selectedCountry,
     selectedCity,
@@ -74,8 +76,9 @@ export function JournalPage() {
   const albumTitle = selectedAlbum
     ? `${countryTitle} → ${selectedAlbum.title}`
     : null;
+  const emptyFoodMessage = "Пока нет записей о еде";
   const albumFeedMessage = selectedAlbum
-    ? "Пока нет записей"
+    ? foodOnly ? emptyFoodMessage : "Пока нет записей"
     : albumsQuery.isError
       ? "Не удалось загрузить альбомы."
       : albumsQuery.isSuccess
@@ -129,6 +132,7 @@ export function JournalPage() {
     selectedCountry,
     selectedCity,
     all,
+    foodOnly,
     isCountryFeed,
     authorId: author?.id,
     albumId: selectedAlbum?.id,
@@ -295,7 +299,9 @@ export function JournalPage() {
       <JournalFilters
         headerTitle={albumTitle ?? headerTitle}
         isSelectionReady={Boolean(isSelectionReady)}
-        showCountryFilters={isAuthorReady && showCountryNavigation}
+        showPostFilters={isAuthorReady}
+        foodOnly={foodOnly}
+        onFoodOnlyChange={setFoodOnly}
         order={order}
         onOrderChange={setOrder}
       />
@@ -330,12 +336,14 @@ export function JournalPage() {
       ) : !isAlbumView && items.length === 0 ? (
         <Card className="travel-glass border-white/10 bg-white/[0.055]">
           <CardHeader>
-            <CardTitle className="text-white">Пока пусто</CardTitle>
-            <CardDescription className="text-white/55">
-              {all
-                ? "У этого автора пока нет публикаций."
-                : "Для этого места постов нет."}
-            </CardDescription>
+            <CardTitle className="text-white">{foodOnly ? emptyFoodMessage : "Пока пусто"}</CardTitle>
+            {!foodOnly ? (
+              <CardDescription className="text-white/55">
+                {all
+                  ? "У этого автора пока нет публикаций."
+                  : "Для этого места постов нет."}
+              </CardDescription>
+            ) : null}
           </CardHeader>
         </Card>
       ) : null}

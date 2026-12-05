@@ -1,7 +1,7 @@
 import { getApiBaseUrl, readApiError } from "@/shared/api/api";
 
 export const LOCAL_MEDIA_LIMITS = { count: 10, photoBytes: 20 * 1024 * 1024, videoBytes: 90 * 1024 * 1024, videoSeconds: 600 };
-export type PublicationInput = { uploadIds: string[]; title: string; text: string; country: string; city: string };
+export type PublicationInput = { uploadIds: string[]; title: string; text: string; country: string; city: string; foodPriceRub?: number };
 export type PublicationAlbum = { id: string; title: string; country: string; countryLabel: string; cities: string[] };
 type Reservation = {
   cloudName: string; apiKey: string; signature: string; timestamp: number;

@@ -35,6 +35,7 @@ export class PostsController {
     @Query('order') order?: 'asc' | 'desc',
     @Query('authorId', new ParseUUIDPipe({ optional: true })) authorId?: string,
     @Query('albumId', new ParseUUIDPipe({ optional: true })) albumId?: string,
+    @Query('food') food?: string,
   ) {
     return await this.posts.listPage({
       limit,
@@ -46,6 +47,7 @@ export class PostsController {
       userId: user?.sub,
       authorId,
       albumId,
+      foodOnly: food === 'true',
     });
   }
 

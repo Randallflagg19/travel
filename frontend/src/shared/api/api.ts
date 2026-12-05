@@ -18,6 +18,7 @@ export type ApiPost = {
   folder: string | null;
   text: string | null;
   title: string | null;
+  food_price_rub?: number | null;
   layout: "STANDARD" | "FEATURED";
   media_width: number | null;
   media_height: number | null;
@@ -135,6 +136,7 @@ export async function fetchPostsPage(
     city?: string;
     authorId?: string;
     albumId?: string;
+    foodOnly?: boolean;
   },
   accessToken?: string | null,
 ): Promise<PostsPage> {
@@ -147,6 +149,7 @@ export async function fetchPostsPage(
   if (params.city) search.set("city", params.city);
   if (params.authorId) search.set("authorId", params.authorId);
   if (params.albumId) search.set("albumId", params.albumId);
+  if (params.foodOnly) search.set("food", "true");
 
   const headers: HeadersInit = { "Content-Type": "application/json" };
   if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;

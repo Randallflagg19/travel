@@ -22,7 +22,7 @@ export function useJournalRoutes() {
 
   function navigate(change: JournalChange) {
     // Async editor callbacks can finish after the user has changed the current filters.
-    const keepAlbumPath = change.type === "toggle-delete" && isAlbumPath(window.location.pathname);
+    const keepAlbumPath = (change.type === "toggle-delete" || change.type === "food") && isAlbumPath(window.location.pathname);
     const route = readCurrentRoute("username");
     router.push(buildJournalUrl(route.toString(), change, keepAlbumPath), { scroll: false });
   }
@@ -34,6 +34,7 @@ export function useJournalRoutes() {
     selectAlbum: (username: string, album: { id: string; country: string; slug?: string }) =>
       navigate({ type: "album", username, country: album.country, albumId: album.id, slug: album.slug }),
     selectAll: () => navigate({ type: "all" }),
+    setFoodOnly: (foodOnly: boolean) => navigate({ type: "food", foodOnly }),
     toggleDeleteMode: () => navigate({ type: "toggle-delete" }),
   };
 }

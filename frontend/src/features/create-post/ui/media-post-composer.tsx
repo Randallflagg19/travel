@@ -12,14 +12,15 @@ import { LOCAL_MEDIA_LIMITS, MediaCloudinaryConnectionRequiredError, MediaPublis
 type LocalMedia = { id: string; file: File; url: string; type: "PHOTO" | "VIDEO";
   status: "local" | "uploading" | "ready" | "error"; progress: number; error?: string };
 
-export function MediaPostComposer({ accessToken, initialCountry, initialCity, albumId, onClose }: {
-  accessToken: string; initialCountry: string; initialCity: string; albumId?: string; onClose: () => void;
+export function MediaPostComposer({ accessToken, initialCountry, initialCity, albumId, foodOnly, onClose }: {
+  accessToken: string; initialCountry: string; initialCity: string; albumId?: string; foodOnly: boolean; onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const [sessionId] = useState(() => crypto.randomUUID());
   const [files, setFiles] = useState<LocalMedia[]>([]);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  const [priceInput, setPriceInput] = useState("");
   const [album, setAlbum] = useState<PublicationAlbum>();
   const [city, setCity] = useState(initialCity);
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,11 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
   const urls = useRef(new Set<string>());
   const controller = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const priceText = priceInput.trim();
+  const foodPriceRub = Number(priceText);
+  const validPrice = /^\d+$/.test(priceText) && foodPriceRub <= 2_147_483_647;
+  const needsPrice = foodOnly && !validPrice;
+  const priceError = needsPrice && priceText !== "";
 
   useEffect(() => {
     if (sessionOpening.current) return;
@@ -128,7 +134,7 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (sessionStatus !== "ready" || busyRef.current || !files.length) return;
+    if (sessionStatus !== "ready" || busyRef.current || !files.length || needsPrice) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
@@ -170,6 +176,7 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
           text: text.trim(),
           country: (album?.country ?? initialCountry).trim(),
           city: city.trim(),
+          ...(foodOnly ? { foodPriceRub } : {}),
         };
         setLocked(true);
       }
@@ -219,7 +226,7 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
         onInteractOutside={(event) => event.preventDefault()}
         className="fixed left-1/2 top-1/2 z-[71] flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-amber-100/20 bg-[#0b1517] text-amber-50 shadow-2xl">
         <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-          <Dialog.Title className="font-serif text-2xl">Новая публикация</Dialog.Title>
+          <Dialog.Title className="font-serif text-2xl">{foodOnly ? "Новая запись о еде" : "Новая публикация"}</Dialog.Title>
           <button type="button" aria-label="Закрыть создание публикации" disabled={busy} onClick={() => void close()} className="rounded-full p-2 hover:bg-white/10 disabled:opacity-40"><X /></button>
         </header>
         <form onSubmit={(event) => void submit(event)} className="overflow-y-auto px-5 py-4">
@@ -284,12 +291,34 @@ export function MediaPostComposer({ accessToken, initialCountry, initialCity, al
             <label className="block text-sm">Описание <span className="text-white/45">необязательно</span>
               <textarea value={text} maxLength={12000} onChange={(event) => setText(event.target.value)} className="mt-1.5 min-h-28 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
             </label>
+            {foodOnly ? (
+              <div>
+                <label className="block text-sm">
+                  Цена в рублях
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={priceInput}
+                    onChange={(event) => setPriceInput(event.target.value)}
+                    aria-invalid={priceError}
+                    aria-describedby={priceError ? "food-price-error" : undefined}
+                    className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2"
+                  />
+                </label>
+                {priceError ? (
+                  <p id="food-price-error" role="alert" className="mt-1.5 text-sm text-red-200">
+                    Введите целую цену от 0 до 2 147 483 647 ₽.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </fieldset>
-          <p className="mt-4 text-xs text-amber-50/50">Фото до 20 МБ. Видео до 90 МБ и 10 минут. Для текста без файлов используйте «История».</p>
+          <p className="mt-4 text-xs text-amber-50/50">Фото до 20 МБ. Видео до 90 МБ и 10 минут.{foodOnly ? "" : " Для текста без файлов используйте «История»."}</p>
           {error ? <p role="alert" className="mt-4 rounded-lg border border-red-200/20 bg-red-950/25 p-3 text-sm text-red-100">{error}</p> : null}
           <footer className="sticky -bottom-4 mt-5 flex flex-wrap justify-end gap-3 border-t border-white/10 bg-[#0b1517] py-4">
             <Button type="button" variant="ghost" disabled={busy} onClick={() => void close()}>Отмена</Button>
-            <Button type="submit" disabled={sessionStatus !== "ready" || busy || !files.length}>{busy ? <><LoaderCircle className="size-4 animate-spin" />Публикуем…</>
+            <Button type="submit" disabled={sessionStatus !== "ready" || busy || !files.length || needsPrice}>{busy ? <><LoaderCircle className="size-4 animate-spin" />Публикуем…</>
               : locked ? "Повторить публикацию" : hasErrors ? "Повторить загрузку и опубликовать" : "Опубликовать"}</Button>
           </footer>
         </form>

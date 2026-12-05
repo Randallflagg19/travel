@@ -21,6 +21,7 @@ export function MobileHeader() {
     selectedCity,
     selectedAlbum,
     albumRef,
+    foodOnly,
     deleteMode,
     isJournalPage,
     toggleDeleteMode,
@@ -29,6 +30,7 @@ export function MobileHeader() {
   const publicationContext = {
     authorId: author?.id ?? null,
     ready: isAuthorReady && (!albumRef || Boolean(selectedAlbum)),
+    foodOnly,
     country: selectedCountry,
     city: selectedCity,
     albumId: selectedAlbum?.id,

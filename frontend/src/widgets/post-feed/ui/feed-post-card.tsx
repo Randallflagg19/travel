@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ApiPost } from "@/shared/api/api";
+import { formatRubles } from "@/shared/lib/format-rubles";
 import { Card, CardContent } from "@/shared/ui/card";
 import { PostCommentsBlock } from "@/features/comments";
 import { displayPlaceTitle } from "@/entities/place";
@@ -261,7 +262,7 @@ export const FeedPostCard = memo(function FeedPostCard({
             </div>
           ) : null}
 
-          <div className={`${isCarousel ? "relative border-t border-amber-200/10" : "absolute inset-x-0 bottom-0 lg:relative lg:border-t lg:border-amber-200/10"} px-3 pt-3 pb-1 text-amber-50 lg:px-4 lg:pt-2`}>
+          <div className={`${isCarousel ? "relative border-t border-amber-200/10" : "absolute inset-x-0 bottom-0 lg:relative lg:border-t lg:border-amber-200/10"} pointer-events-none px-3 pt-3 pb-1 text-amber-50 lg:px-4 lg:pt-2`}>
             <div className="feed-media-overlay-text pointer-events-none">
               {post.title ? (
                 <h3 className="line-clamp-1 font-serif text-base font-normal leading-tight lg:line-clamp-2 lg:text-lg">
@@ -274,6 +275,9 @@ export const FeedPostCard = memo(function FeedPostCard({
                 </p>
               ) : null}
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-amber-100/65 lg:text-xs">
+                {post.food_price_rub != null ? (
+                  <span className="text-sm font-medium text-amber-50">{formatRubles(post.food_price_rub)}</span>
+                ) : null}
                 {showPlaceInCard && (post.country || post.city) ? (
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="size-3" />

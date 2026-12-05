@@ -41,7 +41,7 @@ async function mockMedia(page: Page, options: {
     posts: options.posts ?? [post()], uploads: new Map<string, { type: "PHOTO" | "VIDEO"; ready: boolean }>(),
     reserveOrder: [] as string[], cloudRequests: [] as string[], mediaRequests: [] as string[],
     assetFolders: [] as string[], sessionAlbums: [] as string[], sessionCountry: "",
-    publications: [] as { uploadIds: string[]; title: string; text: string; country: string; city: string }[],
+    publications: [] as { uploadIds: string[]; title: string; text: string; country: string; city: string; foodPriceRub?: number }[],
     stories: [] as { mediaType: string; title: string; text: string; country?: string; city?: string }[],
     created: 0, failed: false, lost: false, session: "", deleted: [] as string[],
     likeMethods: [] as string[], postQueries: [] as string[],
@@ -100,8 +100,9 @@ async function mockMedia(page: Page, options: {
       const country = url.searchParams.get("country");
       const city = url.searchParams.get("city");
       const albumId = url.searchParams.get("albumId");
+      const foodOnly = url.searchParams.get("food") === "true";
       const items = state.posts.filter((item) => (!country || item.country === country) && (!city || item.city === city)
-        && (!albumId || (albumId === options.album?.id && item.id === "new-post")));
+        && (!albumId || (albumId === options.album?.id && item.id === "new-post")) && (!foodOnly || item.food_price_rub != null));
       await route.fulfill({ json: { items, nextCursor: null, hasMore: false } }); return;
     }
     const session = path.match(/^media\/sessions\/([^/]+)$/);
@@ -143,7 +144,7 @@ async function mockMedia(page: Page, options: {
         }));
         const cover = attachments[0];
         state.posts.unshift({ ...post("new-post", body.title), ...cover, id: "new-post", text: body.text,
-          country: body.country || null, city: body.city || null, attachments });
+          country: body.country || null, city: body.city || null, food_price_rub: body.foodPriceRub ?? null, attachments });
         state.created++;
       }
       if (options.losePublish && state.publications.length === 1) { await route.abort(); return; }
@@ -338,6 +339,7 @@ test("a photo from the album form uses the album folder and appears in all match
   const state = await mockMedia(page, { album: winterAlbum, cities: winterAlbum.cities });
   const dialog = await openComposer(page, winterAlbumPath);
   await expect(dialog.getByText("Таиланд → Зимовка 26–27", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Цена в рублях")).toHaveCount(0);
   const city = dialog.getByRole("combobox", { name: /Город/ });
   await expect(city).toHaveValue("");
   await expect(city.locator("option")).toHaveText(["Без города", "Bangkok", "Pattaya"]);
@@ -350,6 +352,7 @@ test("a photo from the album form uses the album folder and appears in all match
   expect(state.assetFolders).toEqual([winterFolder]);
   expect(state.cloudRequests).toHaveLength(1);
   expect(state.publications[0]).toMatchObject({ country: "Thailand", city: "Bangkok" });
+  expect(state.publications[0]).not.toHaveProperty("foodPriceRub");
   await expect(page.getByText("Фото зимовки", { exact: true })).toBeVisible();
   await expect(page.getByText("Старая запись", { exact: true })).toHaveCount(0);
   expect(state.postQueries.length).toBeGreaterThan(0);
@@ -367,6 +370,56 @@ test("a photo from the album form uses the album folder and appears in all match
   await expect(page.getByText("Фото зимовки", { exact: true })).toBeVisible();
   await expect(page.getByText("Старая запись", { exact: true })).toHaveCount(0);
 });
+
+for (const context of [
+  { name: "a city on mobile", width: 390, url: "/?author=traveller&country=Thailand&city=Pattaya", album: undefined },
+  { name: "an album on desktop", width: 1440, url: winterAlbumPath, album: winterAlbum },
+]) {
+  test(`publishes food for whole rubles from ${context.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: context.width, height: 850 });
+    const state = await mockMedia(page, { album: context.album, cities: winterAlbum.cities });
+    await page.goto(context.url);
+    await page.getByRole("button", { name: "Еда", exact: true }).click();
+    await page.getByRole("button", { name: "Новая запись о еде", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Новая запись о еде", exact: true });
+    await expect(dialog.getByRole("button", { name: "Добавить файлы" })).toBeEnabled();
+    if (context.album) await dialog.getByRole("combobox", { name: /Город/ }).selectOption("Pattaya");
+    await dialog.getByLabel("Выбрать фото и видео").setInputFiles(image("ice-cream.png"));
+    await dialog.getByLabel("Название").fill("Мороженое в Паттайе");
+    await dialog.getByLabel("Описание").fill("Кокосовое, купил у пляжа");
+    const price = dialog.getByRole("textbox", { name: "Цена в рублях", exact: true });
+    const publish = dialog.getByRole("button", { name: "Опубликовать", exact: true });
+    await expect(publish).toBeDisabled();
+    await price.fill("200,50");
+    await expect(price).toHaveAttribute("aria-invalid", "true");
+    await expect(publish).toBeDisabled();
+    expect(state.cloudRequests).toHaveLength(0);
+    await price.fill("200");
+    await expect(publish).toBeEnabled();
+    await publish.click();
+    await expect(dialog).toHaveCount(0);
+    expect(state.publications).toEqual([expect.objectContaining({
+      title: "Мороженое в Паттайе", text: "Кокосовое, купил у пляжа", country: "Thailand", city: "Pattaya", foodPriceRub: 200,
+    })]);
+    expect(state.sessionAlbums).toEqual(context.album ? [context.album.id] : []);
+    expect(state.sessionCountry).toBe(context.album ? "" : "Thailand");
+
+    const dessert = page.getByRole("heading", { name: "Мороженое в Паттайе", exact: true });
+    const priceLabel = /^200\s₽$/;
+    await expect(dessert).toBeVisible();
+    await expect(page.getByText(priceLabel)).toBeVisible();
+    await page.getByRole("button", { name: "Открыть фото", exact: true }).click();
+    const viewer = page.getByRole("dialog", { name: "Просмотр медиа" });
+    await expect(viewer.getByText(priceLabel)).toBeVisible();
+    await viewer.getByRole("button", { name: "Закрыть просмотр" }).click();
+    const allPosts = page.getByRole("button", { name: "Все записи", exact: true });
+    await allPosts.click();
+    await expect(allPosts).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL((url) => !url.searchParams.has("food"));
+    await expect(dessert).toBeVisible();
+    await expect(page.getByText(priceLabel)).toBeVisible();
+  });
+}
 
 test("a missing album link stays on that album without opening the country feed", async ({ page }) => {
   const state = await mockMedia(page, { album: winterAlbum });

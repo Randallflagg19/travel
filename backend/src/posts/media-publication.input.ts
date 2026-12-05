@@ -28,5 +28,19 @@ export function publicationBody(value: unknown) {
   };
   if (result.city && !result.country)
     throw new BadRequestException('Укажите страну для выбранного города');
-  return result;
+
+  const foodPriceRub = body.foodPriceRub;
+  if (
+    foodPriceRub !== undefined &&
+    (typeof foodPriceRub !== 'number' ||
+      !Number.isInteger(foodPriceRub) ||
+      foodPriceRub < 0 ||
+      foodPriceRub > 2_147_483_647)
+  ) {
+    throw new BadRequestException(
+      'Введите целую цену в рублях от 0 до 2 147 483 647',
+    );
+  }
+  // JSON serialization omits undefined, preserving existing publication hashes.
+  return { ...result, foodPriceRub };
 }

@@ -9,6 +9,7 @@ import {
 import { migrateAuthorMedia } from './author-media-migration';
 import { migrateAlbums } from './albums-migration';
 import { migrateAlbumSlugs } from './album-slugs-migration';
+import { migratePostFoodPrice } from './post-food-migration';
 import {
   migrateJournalCities,
   migrateJournalCountries,
@@ -97,6 +98,10 @@ export async function runVersionedMigrations(sql: Sql) {
     if (!versions.some((row) => row.version === '015_album_slugs')) {
       await migrateAlbumSlugs(tx);
       await tx`INSERT INTO schema_migrations (version) VALUES ('015_album_slugs')`;
+    }
+    if (!versions.some((row) => row.version === '016_post_food_price')) {
+      await migratePostFoodPrice(tx);
+      await tx`INSERT INTO schema_migrations (version) VALUES ('016_post_food_price')`;
     }
   });
 }

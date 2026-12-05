@@ -5,39 +5,51 @@ import { ChevronDown } from "lucide-react";
 type FeedHeaderProps = {
   headerTitle: string;
   isSelectionReady: boolean;
-  showCountryFilters: boolean;
+  showPostFilters: boolean;
+  foodOnly: boolean;
+  onFoodOnlyChange: (next: boolean) => void;
   order: "asc" | "desc";
   onOrderChange: (next: "asc" | "desc") => void;
 };
 
+const postFilterClassName = "min-h-11 cursor-pointer rounded-full border border-amber-100/15 bg-[#071014]/60 px-1.5 text-xs font-medium text-amber-50/82 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-200 aria-pressed:border-emerald-100/65 aria-pressed:bg-emerald-100 aria-pressed:text-emerald-950 sm:px-3 sm:text-sm lg:min-h-9";
+
 export function FeedHeader({
   headerTitle,
   isSelectionReady,
-  showCountryFilters,
+  showPostFilters,
+  foodOnly,
+  onFoodOnlyChange,
   order,
   onOrderChange,
 }: FeedHeaderProps) {
   if (!isSelectionReady) return null;
 
   return (
-    <header className={`flex flex-wrap items-center gap-x-1.5 gap-y-2 ${showCountryFilters ? "justify-between border-t border-amber-100/10 pt-2.5" : "justify-end"}`}>
+    <header className={`flex flex-wrap items-center gap-x-1.5 gap-y-2 ${showPostFilters ? "justify-between border-t border-amber-100/10 pt-2.5" : "justify-end"}`}>
       <span className="sr-only">{headerTitle}</span>
-      {showCountryFilters ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex min-h-11 items-center rounded-full border border-emerald-100/65 bg-emerald-100 px-1.5 text-xs font-medium text-emerald-950 sm:px-3 sm:text-sm lg:min-h-9">
-            Все записи
-          </span>
+      {showPostFilters ? (
+        <div role="group" aria-label="Тип записей" className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            disabled
-            className="min-h-11 rounded-full border border-amber-100/10 bg-[#071014]/60 px-1.5 text-xs text-amber-50/50 sm:px-3 sm:text-sm lg:min-h-9"
+            aria-pressed={!foodOnly}
+            onClick={() => onFoodOnlyChange(false)}
+            className={postFilterClassName}
+          >
+            Все записи
+          </button>
+          <button
+            type="button"
+            aria-pressed={foodOnly}
+            onClick={() => onFoodOnlyChange(true)}
+            className={postFilterClassName}
           >
             Еда
           </button>
         </div>
       ) : null}
       <label className="relative inline-flex min-h-11 items-center gap-2 rounded-full border border-amber-100/15 bg-[#071014]/60 px-2 text-xs text-amber-50/82 focus-within:ring-2 focus-within:ring-emerald-200/70 sm:px-3 sm:text-sm lg:min-h-9">
-        {!showCountryFilters ? <span className="text-amber-50/55">Показывать:</span> : null}
+        {!showPostFilters ? <span className="text-amber-50/55">Показывать:</span> : null}
         <select
           value={order}
           onChange={(event) =>

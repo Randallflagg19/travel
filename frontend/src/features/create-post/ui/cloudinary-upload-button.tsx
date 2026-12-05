@@ -15,11 +15,7 @@ export function CloudinaryUploadButton(props: {
   className?: string;
 }) {
   const auth = useAuth();
-  const [context, setContext] = useState<{
-    country: string;
-    city: string;
-    albumId?: string;
-  } | null>(null);
+  const [context, setContext] = useState<CreatePostContext | null>(null);
   const canUpload =
     auth.user &&
     auth.accessToken &&
@@ -36,17 +32,11 @@ export function CloudinaryUploadButton(props: {
         size={props.size ?? "sm"}
         variant={props.variant ?? "secondary"}
         className={props.className}
-        onClick={() => {
-          setContext({
-            country: props.journal.country,
-            city: props.journal.city,
-            albumId: props.journal.albumId,
-          });
-        }}
-        aria-label="Новая публикация"
+        onClick={() => setContext(props.journal)}
+        aria-label={props.journal.foodOnly ? "Новая запись о еде" : "Новая публикация"}
         disabled={auth.isLoading}
       >
-        {props.iconOnly ? <Upload className="size-4" /> : "Публикация"}
+        {props.iconOnly ? <Upload className="size-4" /> : props.journal.foodOnly ? "Запись о еде" : "Публикация"}
       </Button>
       {context ? (
         <MediaPostComposer
@@ -55,6 +45,7 @@ export function CloudinaryUploadButton(props: {
           initialCountry={context.country}
           initialCity={context.city}
           albumId={context.albumId}
+          foodOnly={context.foodOnly}
           onClose={() => setContext(null)}
         />
       ) : null}

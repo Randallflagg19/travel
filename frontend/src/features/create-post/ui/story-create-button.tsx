@@ -28,6 +28,7 @@ export function StoryCreateButton({
     auth.accessToken &&
     journal.ready &&
     !journal.albumId &&
+    !journal.foodOnly &&
     journal.authorId === auth.user?.id &&
     (auth.user?.role === "AUTHOR" ||
       auth.user?.role === "ADMIN" ||

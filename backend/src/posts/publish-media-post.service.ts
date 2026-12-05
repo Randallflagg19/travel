@@ -83,10 +83,11 @@ export class PublishMediaPostService {
       const cover = ordered[0];
       const [post] = await sql<{ id: string }[]>`
         INSERT INTO posts (user_id, media_type, media_url, cloudinary_public_id, folder,
-          media_width, media_height, title, text, country, city, album_id)
+          media_width, media_height, title, text, country, city, album_id, food_price_rub)
         VALUES (${userId}::uuid, ${cover.media_type}, ${cover.media_url}, ${cover.public_id},
           ${cover.asset_folder ?? cover.public_id.slice(0, cover.public_id.lastIndexOf('/'))}, ${cover.media_width}, ${cover.media_height},
-          ${body.title}, ${body.text}, ${country}, ${body.city}, ${session.album_id ?? null}::uuid) RETURNING id
+          ${body.title}, ${body.text}, ${country}, ${body.city}, ${session.album_id ?? null}::uuid,
+          ${body.foodPriceRub ?? null}) RETURNING id
       `;
       for (const [position, upload] of ordered.entries()) {
         await sql`

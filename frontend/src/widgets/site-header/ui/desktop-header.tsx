@@ -11,11 +11,12 @@ import {
 
 export function DesktopHeader() {
   const auth = useAuth();
-  const { author, isAuthorReady, selectedCountry, selectedCity, selectedAlbum, albumRef } =
+  const { author, isAuthorReady, selectedCountry, selectedCity, selectedAlbum, albumRef, foodOnly } =
     useJournalNavigation();
   const publicationContext = {
     authorId: author?.id ?? null,
     ready: isAuthorReady && (!albumRef || Boolean(selectedAlbum)),
+    foodOnly,
     country: selectedCountry,
     city: selectedCity,
     albumId: selectedAlbum?.id,

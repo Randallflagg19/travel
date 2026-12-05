@@ -13,6 +13,7 @@ export type PostRow = {
   folder: string | null;
   text: string | null;
   title: string | null;
+  food_price_rub: number | null;
   layout: PostLayout;
   media_width: number | null;
   media_height: number | null;

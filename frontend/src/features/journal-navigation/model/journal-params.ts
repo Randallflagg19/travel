@@ -11,6 +11,7 @@ export type JournalOrder = "asc" | "desc";
 export type JournalParams = {
   order: JournalOrder;
   setOrder: (next: JournalOrder) => void;
+  foodOnly: boolean;
   deleteMode: boolean;
   selectedCountry: string;
   selectedCity: string;
@@ -32,6 +33,7 @@ export function useJournalParams(): JournalParams {
 
   const order: JournalOrder =
     searchParams.get("order") === "asc" ? "asc" : "desc";
+  const foodOnly = searchParams.get("food") === "true";
   const deleteMode = searchParams.get("delete") === "1";
   const { selectedCountry, selectedCity: city, all } =
     readPlaceSelection(searchParams);
@@ -64,6 +66,7 @@ export function useJournalParams(): JournalParams {
   return {
     order,
     setOrder,
+    foodOnly,
     deleteMode,
     selectedCountry,
     selectedCity,

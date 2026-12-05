@@ -5,6 +5,7 @@ export type JournalChange =
   | { type: "album"; country: string; albumId: string; username: string; slug?: string }
   | { type: "all" }
   | { type: "home"; username?: string }
+  | { type: "food"; foodOnly: boolean }
   | { type: "order"; order: "asc" | "desc" }
   | { type: "toggle-delete" };
 
@@ -95,6 +96,10 @@ export function buildJournalUrl(search: string, change: JournalChange, useAlbumP
       return change.username
         ? `/?author=${encodeURIComponent(change.username.toLowerCase())}`
         : "/";
+    case "food":
+      if (change.foodOnly) next.set("food", "true");
+      else next.delete("food");
+      break;
     case "order":
       next.set("order", change.order);
       break;

@@ -84,6 +84,7 @@ databaseTest(
         '013_journal_cities',
         '014_journal_country_keys',
         '015_album_slugs',
+        '016_post_food_price',
       ]);
       expect(
         await sql`SELECT * FROM post_media WHERE post_id = ${oldId}`,
@@ -97,8 +98,11 @@ databaseTest(
       expect(
         await sql`SELECT * FROM comments WHERE post_id = ${oldId}`,
       ).toHaveLength(1);
-      const [old] = await sql`SELECT pinned_at FROM posts WHERE id = ${oldId}`;
+      const [old] = await sql`
+        SELECT pinned_at, food_price_rub FROM posts WHERE id = ${oldId}
+      `;
       expect(old.pinned_at).not.toBeNull();
+      expect(old.food_price_rub).toBeNull();
 
       const cloud = {
         getClientConfig: () => ({ cloudName: 'demo', apiKey: 'unused' }),
@@ -416,11 +420,16 @@ databaseTest(
         uploadIds: [photo],
         country: 'Thailand',
         city: 'Pattaya',
+        title: 'Мороженое',
+        foodPriceRub: 200,
       };
       const { postId } = await publisher.publish(session, userId, input);
       await expect(publisher.publish(session, userId, input)).resolves.toEqual({
         postId,
       });
+      await expect(
+        publisher.publish(session, userId, { ...input, foodPriceRub: 201 }),
+      ).rejects.toMatchObject({ status: 409 });
 
       const fixedSession = randomUUID();
       const fixedPhoto = randomUUID();
@@ -456,6 +465,19 @@ databaseTest(
         expect(
           album.items.map((post) => post.attachments?.length).sort(),
         ).toEqual([1, 2]);
+        await expect(
+          queries.listPage({
+            authorId: userId,
+            albumId,
+            order,
+            limit: 1,
+            foodOnly: true,
+          }),
+        ).resolves.toMatchObject({
+          items: [{ id: postId, food_price_rub: 200 }],
+          hasMore: false,
+          nextCursor: null,
+        });
       }
       const country = await queries.listPage({
         authorId: userId,
@@ -469,7 +491,11 @@ databaseTest(
         country: 'Thailand',
         city: 'Pattaya',
       });
-      expect(city.items.map((post) => post.id)).toContain(postId);
+      expect(city.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: postId, food_price_rub: 200 }),
+        ]),
+      );
       expect(city.items.map((post) => post.id)).not.toContain(noCityPost);
       await expect(
         queries.listPage({ authorId: otherId, albumId }),

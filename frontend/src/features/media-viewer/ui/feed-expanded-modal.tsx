@@ -11,6 +11,7 @@ import { useExpandedMediaImages } from "../model/use-expanded-media-images";
 import { exitVideoFullscreen, isVideoFullscreen } from "../model/video-element";
 import { ExpandedPhoto } from "./expanded-photo";
 import { ExpandedPostDescription } from "./expanded-post-description";
+import { formatRubles } from "@/shared/lib/format-rubles";
 import { ExpandedVideo } from "./expanded-video";
 import { PostMediaThumbnails, postAttachments } from "@/entities/post";
 
@@ -158,7 +159,10 @@ export function FeedExpandedModal({
           ) : (
             <>
               <header className="flex min-h-11 shrink-0 items-center justify-between gap-3">
-                <span className="text-sm text-amber-50/65" aria-live="polite">{isVideo ? "Видео" : "Фото"}{isCarousel ? ` · ${attachmentIndex + 1} / ${attachmentCount}` : ""}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span className="text-amber-50/65" aria-live="polite">{isVideo ? "Видео" : "Фото"}{isCarousel ? ` · ${attachmentIndex + 1} / ${attachmentCount}` : ""}</span>
+                  {expandedPost.food_price_rub != null ? <span className="font-medium">{formatRubles(expandedPost.food_price_rub)}</span> : null}
+                </div>
                 <div className="flex items-center gap-3">
                   {hasDescription ? (
                     <button

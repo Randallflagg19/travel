@@ -313,6 +313,7 @@ test("opening an empty album hides the place feed and survives reload", async ({
     route.fulfill({ json: { albums: [winter] } }),
   );
   await page.goto("/?author=admin&country=Indonesia&city=Bali");
+  await expect(page).toHaveURL("/?author=tapir&country=Indonesia&city=Bali");
   const story = page.getByRole("heading", { name: "Тестовая история" });
   const navigation = page.getByRole("navigation", { name: "Навигация по стране" });
   const album = navigation.getByRole("button", { name: winter.title, exact: true });
@@ -341,6 +342,65 @@ test("opening an empty album hides the place feed and survives reload", async ({
   await expect(empty).toBeVisible();
   await expect(album).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL("/tapir/Indonesia/zimovka?order=asc");
+});
+
+test("food filters the current feed and survives reload and browser history", async ({ page }) => {
+  await mockFeed(page);
+  const album = { id: "8b7a00d9-3000-487e-968b-e6a262dabd6a", country: "Indonesia", title: "Зимовка", slug: "zimovka" };
+  await page.route("**/api-proxy/places/albums?*", (route) =>
+    route.fulfill({ json: { albums: [album] } }),
+  );
+  const iceCream = { ...posts[0], title: "Мороженое", food_price_rub: 200 };
+  await page.route((url) => url.pathname === "/api-proxy/posts", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const food = params.get("food") === "true";
+    const items = params.has("albumId") ? [posts[2]] : [iceCream, posts[2]];
+    return route.fulfill({ json: {
+      items: food ? items.filter(({ id }) => id === iceCream.id) : items,
+      nextCursor: null,
+      hasMore: false,
+    } });
+  });
+
+  const food = page.getByRole("button", { name: "Еда", exact: true });
+  const allPosts = page.getByRole("button", { name: "Все записи", exact: true });
+  const dessert = page.getByRole("heading", { name: iceCream.title });
+  const story = page.getByRole("heading", { name: "Тестовая история" });
+  await page.goto("/?all=true&author=tapir");
+  await expect(story).toBeVisible();
+  await expect(dessert).toBeVisible();
+  await food.click();
+  await expect(food).toHaveAttribute("aria-pressed", "true");
+  await expect(dessert).toBeVisible();
+  await expect(story).toHaveCount(0);
+  await allPosts.click();
+  await expect(story).toBeVisible();
+
+  await page.goto("/?author=tapir&country=Indonesia&city=Bali&order=asc");
+  await expect(story).toBeVisible();
+  const cityRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api-proxy/posts" && url.searchParams.get("food") === "true";
+  });
+  await food.click();
+  expect(Object.fromEntries(new URL((await cityRequest).url()).searchParams)).toMatchObject({
+    authorId: "admin", country: "Indonesia", city: "Bali", order: "asc",
+  });
+  await expect(story).toHaveCount(0);
+  await page.goBack();
+  await expect(allPosts).toHaveAttribute("aria-pressed", "true");
+  await expect(story).toBeVisible();
+
+  await food.click();
+  await page.getByRole("button", { name: album.title, exact: true }).click();
+  await expect(page).toHaveURL("/tapir/Indonesia/zimovka?order=asc&food=true");
+  await expect(page.getByText("Пока нет записей о еде", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(food).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Пока нет записей о еде", { exact: true })).toBeVisible();
+  await allPosts.click();
+  await expect(page).toHaveURL("/tapir/Indonesia/zimovka?order=asc");
+  await expect(story).toBeVisible();
 });
 
 test("desktop preserves standard, featured, and story column spans", async ({

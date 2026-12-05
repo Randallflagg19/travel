@@ -62,6 +62,7 @@ export class PostsQueryService {
     userId?: string;
     authorId?: string;
     albumId?: string;
+    foodOnly?: boolean;
   }): Promise<{
     items: PostRow[];
     nextCursor: string | null;
@@ -76,6 +77,7 @@ export class PostsQueryService {
 
     const order: 'asc' | 'desc' = params?.order === 'asc' ? 'asc' : 'desc';
     const wantUnknown = Boolean(params?.unknown);
+    const foodOnly = params?.foodOnly === true;
     const country = params?.country?.trim() ? params.country.trim() : undefined;
     const countryValues = sql.array(
       country && !wantUnknown
@@ -98,6 +100,7 @@ export class PostsQueryService {
               WHERE
                 (${params?.authorId ?? null}::uuid IS NULL OR p.user_id = ${params?.authorId ?? null}::uuid)
                 AND (${params?.albumId ?? null}::uuid IS NULL OR p.album_id = ${params?.albumId ?? null}::uuid)
+                AND (${foodOnly}::boolean = false OR p.food_price_rub IS NOT NULL)
                 AND
                 (
                   ${wantUnknown}::boolean = false
@@ -180,6 +183,7 @@ export class PostsQueryService {
               WHERE
                 (${params?.authorId ?? null}::uuid IS NULL OR p.user_id = ${params?.authorId ?? null}::uuid)
                 AND (${params?.albumId ?? null}::uuid IS NULL OR p.album_id = ${params?.albumId ?? null}::uuid)
+                AND (${foodOnly}::boolean = false OR p.food_price_rub IS NOT NULL)
                 AND
                 (
                   ${wantUnknown}::boolean = false

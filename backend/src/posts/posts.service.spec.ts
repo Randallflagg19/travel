@@ -27,6 +27,7 @@ function makePost(overrides: Partial<PostRow> = {}): PostRow {
     folder: 'travel/Thailand/Bangkok',
     text: null,
     title: null,
+    food_price_rub: null,
     layout: 'STANDARD',
     media_width: 1200,
     media_height: 800,

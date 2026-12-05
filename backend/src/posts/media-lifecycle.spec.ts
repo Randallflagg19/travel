@@ -161,7 +161,9 @@ describe('Media publication contract', () => {
   it('returns the same publication on a retry after a lost response, without inserting again', async () => {
     const body = { uploadIds: [uploadId], title: 'Trip' };
     const hash = createHash('sha256')
-      .update(JSON.stringify(publicationBody(body)))
+      .update(
+        JSON.stringify({ ...body, text: null, country: null, city: null }),
+      )
       .digest('hex');
     const { publication, calls } = setup([
       [
@@ -179,6 +181,31 @@ describe('Media publication contract', () => {
     });
     expect(calls.some((call) => call.text.includes('INSERT'))).toBe(false);
   });
+
+  it.each([-1, 0.5, 2_147_483_648, '200', null])(
+    'rejects the invalid food price %p before opening a transaction',
+    async (foodPriceRub) => {
+      const { publication, begin } = setup([]);
+      await expect(
+        publication.publish(sessionId, user, {
+          uploadIds: [uploadId],
+          foodPriceRub,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(begin).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([0, 2_147_483_647])(
+    'accepts the whole-ruble price %p',
+    (foodPriceRub) => {
+      expect(
+        publicationBody({ uploadIds: [uploadId], foodPriceRub }),
+      ).toMatchObject({
+        foodPriceRub,
+      });
+    },
+  );
 
   it('rejects different content under a published key', async () => {
     const { publication } = setup([
